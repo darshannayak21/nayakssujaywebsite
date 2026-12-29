@@ -519,7 +519,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
       {/* ===================== PART 2: TWO-COLUMN DUAL-VIDEO WINDOW + 3 CHAPTERS ===================== */}
       <div
         ref={windowAreaRef}
-        className={`relative z-10 mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-10 px-6 pb-16 md:px-10 lg:grid-cols-12 lg:items-start lg:gap-16 lg:px-14 lg:pb-24 ${
+        className={`relative z-10 mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-10 px-6 pb-12 md:px-10 lg:grid-cols-12 lg:items-start lg:gap-16 lg:px-14 lg:pb-16 ${
           prefersReducedMotion
             ? "pt-4 lg:pt-8"
             : "-mt-[24svh] pt-0 lg:-mt-[30svh] lg:min-h-[215svh]"
