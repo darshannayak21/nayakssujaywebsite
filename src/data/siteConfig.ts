@@ -10,6 +10,15 @@ export interface EditorialImage {
   placeholderTag: string;
 }
 
+export interface AmenityData {
+  id: string;
+  name: string;
+  line: string;
+  note?: string;
+  image: string;
+  imageAlt: string;
+}
+
 export interface RoomData {
   id: string;
   indexLabel: string;
@@ -29,8 +38,17 @@ export interface RoomData {
   };
   image: string;
   imageAlt: string;
+  gallery: { src: string; alt: string; caption: string }[];
   highlights: string[];
   placeholderNote: string;
+}
+
+export interface AttractionItem {
+  kicker: string;
+  title: string;
+  caption: string;
+  image: string;
+  alt: string;
 }
 
 export interface SampleReview {
@@ -127,6 +145,79 @@ export const SITE_CONFIG = {
     statueHeight: "123 ft",
     roomCategoriesCount: 4,
   },
+  amenities: [
+    {
+      id: "parking",
+      name: "Underground parking",
+      line: "Dedicated sheltered parking beneath the stay.",
+      note: "A rare find in Murdeshwar",
+      image: "/amenities/01-underground-parking.webp",
+      imageAlt: "Placeholder photo for underground parking at Nayak's Sujay",
+    },
+    {
+      id: "lift",
+      name: "Lift",
+      line: "Direct quiet access from parking to every floor.",
+      image: "/amenities/02-lift.webp",
+      imageAlt: "Placeholder photo for elevator access at Nayak's Sujay",
+    },
+    {
+      id: "ac",
+      name: "AC rooms",
+      line: "Calm, cool climate control throughout the coastal day.",
+      image: "/amenities/03-ac-rooms.webp",
+      imageAlt: "Placeholder photo for air-conditioned rooms at Nayak's Sujay",
+    },
+    {
+      id: "wifi",
+      name: "Free WiFi",
+      line: "Reliable complimentary access across every room.",
+      image: "/amenities/05-free-wifi.webp",
+      imageAlt: "Placeholder photo for complimentary WiFi at Nayak's Sujay",
+    },
+    {
+      id: "hot-water",
+      name: "24/7 hot water",
+      line: "Warm showers waiting at any hour of day or night.",
+      image: "/amenities/06-hot-water.webp",
+      imageAlt: "Placeholder photo for 24/7 hot water at Nayak's Sujay",
+    },
+    {
+      id: "electricity",
+      name: "24 hour electricity",
+      line: "Continuous power backup for an uninterrupted stay.",
+      image: "/amenities/07-electricity.webp",
+      imageAlt: "Placeholder photo for 24 hour electricity at Nayak's Sujay",
+    },
+    {
+      id: "clean",
+      name: "Clean and comfortable",
+      line: "Crisp linen, housekeeping, and quiet restful rooms.",
+      image: "/amenities/04-clean-and-comfortable.webp",
+      imageAlt: "Placeholder photo for clean and comfortable interiors",
+    },
+    {
+      id: "safe",
+      name: "Safe and secure",
+      line: "Calm, well-kept premises for worry-free evenings.",
+      image: "/amenities/08-safe-and-secure.webp",
+      imageAlt: "Placeholder photo for safe and secure stay at Nayak's Sujay",
+    },
+    {
+      id: "family",
+      name: "Family friendly",
+      line: "Generous warmth and calm suited for every generation.",
+      image: "/amenities/09-family-friendly.webp",
+      imageAlt: "Placeholder photo for family friendly stays at Nayak's Sujay",
+    },
+    {
+      id: "balcony",
+      name: "Balcony",
+      line: "Open air, coastal breeze, and evening sky views.",
+      image: "/amenities/10-balcony.webp",
+      imageAlt: "Placeholder photo for balcony spaces at Nayak's Sujay",
+    },
+  ] satisfies AmenityData[],
   rooms: [
     {
       id: "ac-double-bed",
@@ -140,7 +231,7 @@ export const SITE_CONFIG = {
       atmosphere: {
         bg: "#F8F6F2",
         overlay:
-          "linear-gradient(180deg, rgba(255,255,255,0.45) 0%, rgba(14,14,14,0.18) 55%, rgba(14,14,14,0.72) 100%)",
+          "linear-gradient(180deg, rgba(14,14,14,0.22) 0%, rgba(14,14,14,0.12) 48%, rgba(14,14,14,0.82) 100%)",
         text: "#FFFFFF",
         subtext: "rgba(255,255,255,0.85)",
         doorBg: "#FFFFFF",
@@ -148,6 +239,23 @@ export const SITE_CONFIG = {
       },
       image: "/images/room-double-morning.webp",
       imageAlt: "Placeholder interior photo — A/C Double Bed room in soft morning light",
+      gallery: [
+        {
+          src: "/images/room-double-morning.webp",
+          alt: "A/C Double Bed primary view in morning light",
+          caption: "Morning light — placeholder photo",
+        },
+        {
+          src: "/images/about-coastal-corridor.webp",
+          alt: "Coastal balcony corridor view",
+          caption: "Property ambiance — placeholder photo",
+        },
+        {
+          src: "/images/about-palm-diya.webp",
+          alt: "Coastal hospitality detail still life",
+          caption: "Quiet details — placeholder photo",
+        },
+      ],
       highlights: ["Air-conditioned", "Housekeeping", "Free WiFi", "Free parking"],
       placeholderNote: "Placeholder image — swap easily in src/data/siteConfig.ts",
     },
@@ -163,7 +271,7 @@ export const SITE_CONFIG = {
       atmosphere: {
         bg: "#FFFFFF",
         overlay:
-          "linear-gradient(180deg, rgba(14,14,14,0.22) 0%, rgba(14,14,14,0.12) 48%, rgba(14,14,14,0.76) 100%)",
+          "linear-gradient(180deg, rgba(14,14,14,0.22) 0%, rgba(14,14,14,0.12) 48%, rgba(14,14,14,0.82) 100%)",
         text: "#FFFFFF",
         subtext: "rgba(255,255,255,0.88)",
         doorBg: "#0E0E0E",
@@ -171,6 +279,23 @@ export const SITE_CONFIG = {
       },
       image: "/images/room-deluxe-noon.webp",
       imageAlt: "Placeholder interior photo — A/C Deluxe with Balcony in bright noon daylight",
+      gallery: [
+        {
+          src: "/images/room-deluxe-noon.webp",
+          alt: "A/C Deluxe with Balcony primary view",
+          caption: "Daylight & balcony — placeholder photo",
+        },
+        {
+          src: "/images/about-arabian-sea.webp",
+          alt: "Arabian Sea sunset horizon",
+          caption: "Coastal breeze — placeholder photo",
+        },
+        {
+          src: "/images/about-coastal-corridor.webp",
+          alt: "Minimal coastal corridor",
+          caption: "Balcony light — placeholder photo",
+        },
+      ],
       highlights: ["Private balcony", "Air-conditioned", "Free WiFi", "Housekeeping"],
       placeholderNote: "Placeholder image — swap easily in src/data/siteConfig.ts",
     },
@@ -186,14 +311,31 @@ export const SITE_CONFIG = {
       atmosphere: {
         bg: "#261512",
         overlay:
-          "linear-gradient(180deg, rgba(227,89,60,0.24) 0%, rgba(14,14,14,0.28) 52%, rgba(14,14,14,0.86) 100%)",
+          "linear-gradient(180deg, rgba(14,14,14,0.24) 0%, rgba(14,14,14,0.16) 48%, rgba(14,14,14,0.85) 100%)",
         text: "#FFFFFF",
         subtext: "rgba(255,255,255,0.85)",
         doorBg: "#E3593C",
         doorAccent: "#FFFFFF",
       },
       image: "/images/room-fourbed-sunset.webp",
-      imageAlt: "Placeholder interior photo — A/C Four Bed family room at vermilion sunset",
+      imageAlt: "Placeholder interior photo — A/C Four Bed family room at sunset",
+      gallery: [
+        {
+          src: "/images/room-fourbed-sunset.webp",
+          alt: "A/C Four Bed family room view",
+          caption: "Family layout — placeholder photo",
+        },
+        {
+          src: "/images/about-palm-diya.webp",
+          alt: "Warm coastal lighting detail",
+          caption: "Evening calm — placeholder photo",
+        },
+        {
+          src: "/images/about-arabian-sea.webp",
+          alt: "Arabian Sea at sunset",
+          caption: "Murdeshwar sunset — placeholder photo",
+        },
+      ],
       highlights: ["Family room", "Air-conditioned", "Free WiFi", "Free parking"],
       placeholderNote: "Placeholder image — swap easily in src/data/siteConfig.ts",
     },
@@ -202,14 +344,14 @@ export const SITE_CONFIG = {
       indexLabel: "04",
       name: "A/C Suite",
       shortName: "A/C Suite",
-      price: "Price on request",
+      price: "On request",
       priceNote: "WhatsApp enquiry",
       capacity: "On enquiry",
       lightingLabel: "NIGHT",
       atmosphere: {
         bg: "#0E0E0E",
         overlay:
-          "linear-gradient(180deg, rgba(14,14,14,0.62) 0%, rgba(14,14,14,0.22) 50%, rgba(14,14,14,0.92) 100%)",
+          "linear-gradient(180deg, rgba(14,14,14,0.34) 0%, rgba(14,14,14,0.18) 46%, rgba(14,14,14,0.88) 100%)",
         text: "#FFFFFF",
         subtext: "rgba(255,255,255,0.8)",
         doorBg: "#0E0E0E",
@@ -217,6 +359,23 @@ export const SITE_CONFIG = {
       },
       image: "/images/room-suite-night.webp",
       imageAlt: "Placeholder interior photo — A/C Suite illuminated gently at night",
+      gallery: [
+        {
+          src: "/images/room-suite-night.webp",
+          alt: "A/C Suite illuminated gently at night",
+          caption: "Suite evening — placeholder photo",
+        },
+        {
+          src: "/images/hero-murdeshwar-sunset.webp",
+          alt: "Murdeshwar coastal sunset terrace",
+          caption: "Coastal horizon — placeholder photo",
+        },
+        {
+          src: "/images/about-palm-diya.webp",
+          alt: "Warm brass diya lamp detail",
+          caption: "Divine comfort — placeholder photo",
+        },
+      ],
       highlights: ["Suite layout", "Air-conditioned", "Housekeeping", "Free WiFi"],
       placeholderNote: "Placeholder image — swap easily in src/data/siteConfig.ts",
     },
@@ -227,6 +386,72 @@ export const SITE_CONFIG = {
     { name: "A/C Four Bed", price: "₹3,340", capacity: "4 adults + 2 children" },
     { name: "A/C Suite", price: "Price on request", capacity: "On enquiry" },
   ],
+  attractions: [
+    {
+      kicker: "Western Ghats · Karnataka",
+      title: "Yana Caves",
+      caption:
+        "Black crystalline limestone spires rising out of dense forest canopy and quiet mist.",
+      image: "/attractions/yana-caves.webp",
+      alt: "Yana Caves towering black karst rock spires surrounded by misty Western Ghats forest in Karnataka",
+    },
+    {
+      kicker: "Murdeshwar · 123 ft",
+      title: "Shiva Statue",
+      caption:
+        "The towering 123-foot monument overlooking the Arabian Sea beside the historic temple.",
+      image: "/attractions/shiva-statue.webp",
+      alt: "The 123-foot seated Lord Shiva statue in Murdeshwar overlooking the Arabian Sea at sunset",
+    },
+    {
+      kicker: "Quiet Shoreline · Coast",
+      title: "Eco Beach",
+      caption:
+        "An unhurried stretch of golden sand, soft waves, and casuarina shade along the coast.",
+      image: "/attractions/eco-beach.webp",
+      alt: "Peaceful golden-hour shoreline and gentle waves at Eco Beach along the Karnataka coast",
+    },
+    {
+      kicker: "Sharavathi Valley · Ghats",
+      title: "Jog Falls",
+      caption:
+        "Sheer basalt cliffs and plunging waterfalls veiled in mist through the Western Ghats.",
+      image: "/attractions/jog-falls.webp",
+      alt: "Jog Falls waterfalls plunging down sheer dark cliffs into a misty Western Ghats gorge",
+    },
+    {
+      kicker: "Coastal Backwaters · Boating",
+      title: "Maravanthe River",
+      caption:
+        "Calm river boating framed by leaning palms where quiet waters meet the Arabian Sea.",
+      image: "/attractions/maravanthe-boating.webp",
+      alt: "A wooden boat gliding on the calm Maravanthe backwater river lined with coconut palms at sunset",
+    },
+    {
+      kicker: "Dawn Waters · Paddle",
+      title: "Kayaking",
+      caption:
+        "Gliding across mirror-still backwaters under early coastal light and coconut palms.",
+      image: "/attractions/kayaking.webp",
+      alt: "A minimalist kayak gliding across mirror-still Karnataka coastal backwaters at dawn",
+    },
+    {
+      kicker: "Arabian Sea · Activities",
+      title: "Murdeshwar Beach",
+      caption:
+        "Sweeping coastal surf with seaside water activities catching the last amber glow.",
+      image: "/attractions/murdeshwar-beach.webp",
+      alt: "Murdeshwar Beach at golden sunset with coastal surf and distant seaside water activities",
+    },
+    {
+      kicker: "~10 Nautical Miles Offshore",
+      title: "Netrani Island",
+      caption:
+        "Scuba diving in clear Arabian Sea waters around coral reefs and schooling fish.",
+      image: "/attractions/netrani-scuba.webp",
+      alt: "Underwater sunlight piercing clear Arabian Sea water near coral reefs around Netrani Island",
+    },
+  ] satisfies AttractionItem[],
   /** Verified summary from user prompt (4.8 / 186 reviews). Review cards intentionally await attached Google screenshots so zero text is invented. */
   reviews: {
     ratingDisplay: "4.8",

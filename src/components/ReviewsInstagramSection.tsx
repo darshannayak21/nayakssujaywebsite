@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { Heart, Star } from "lucide-react";
+import { AttractionsAtlasView, AttractionsSection } from "./AttractionsSection";
 import { IphoneFrameSvg } from "./IphoneFrameSvg";
 import { SujayFlower } from "./SujayFlower";
 import { MagneticButton } from "./MagneticButton";
@@ -66,28 +67,30 @@ const PRELOAD_SRCS = [
  */
 function computePhoneScale(vw: number, vh: number) {
   if (vw < 768) {
-    const safeTop = 86;
+    const safeTop = 82;
     const availH = vh - safeTop - 16;
-    const fullScale = Math.min(0.62, (availH * 0.88) / 902);
-    const halfScale = Math.min(0.76, (vw * 0.86) / 430);
-    const igScale = Math.min(0.46, (availH * 0.56) / 902);
-    // Keep Stage 1 top edge safely below mobile heading + rating (`top: 86px`, ~56px tall -> clear at 148px)
-    const halfMinY = 148 - (vh - 902 * halfScale) / 2;
+    const fullScale = Math.min(0.62, (availH * 0.86) / 902);
+    const halfScale = Math.min(0.78, (vw * 0.86) / 430);
+    // Reserve exact vertical band for Instagram heading + subtitle + button so short phones never overlap
+    const textReserve = vh < 720 ? 206 : 236;
+    const igScale = Math.min(0.52, Math.max(0.32, (availH - textReserve) / 902));
+    // Keep Stage 1 top edge safely below mobile heading + rating (`top: 82px`, ~56px tall -> clear at 148px)
+    const halfMinY = 152 - (vh - 902 * halfScale) / 2;
     return {
       halfScale,
-      halfY: Math.max(halfMinY, vh * 0.2),
+      halfY: Math.max(halfMinY, 158 - (vh - 902 * halfScale) / 2),
       fullScale,
       fullY: (safeTop - 16) / 2,
       igScale,
       igX: 0,
-      igY: safeTop + (902 * igScale) / 2 + 12 - vh / 2,
+      igY: safeTop + (902 * igScale) / 2 + 8 - vh / 2,
     };
   }
   const safeTop = 84;
   const availH = vh - safeTop - 20;
   const fullScale = Math.min(0.84, (availH * 0.94) / 902);
-  // Desktop Instagram step: 85% of full-view size, centered at 28% vw, vertically centered below navbar
-  const igScale = fullScale * 0.85;
+  // Desktop Instagram step: subtly enlarged (93% of full-view size), centered at 28% vw
+  const igScale = fullScale * 0.93;
   const igX = -0.22 * vw;
   const halfScale = Math.min(0.96, (vh * 0.98) / 902);
   const halfMinY = safeTop + 16 - (vh - 902 * halfScale) / 2;
@@ -104,7 +107,9 @@ function computePhoneScale(vw: number, vh: number) {
 }
 
 export function ReviewsInstagramSection() {
-  const sectionRef = useRef<HTMLElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const attractionsSplitRef = useRef<((progress: number) => void) | null>(null);
   const whiteBgRef = useRef<HTMLDivElement>(null);
   const phoneWrapperRef = useRef<HTMLDivElement>(null);
   const screenLayerRef = useRef<HTMLDivElement>(null);
@@ -144,7 +149,6 @@ export function ReviewsInstagramSection() {
   const revRatingNumRef = useRef<HTMLSpanElement>(null);
   const revStarRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const revWordRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const revPetalRefs = useRef<(HTMLDivElement | null)[]>([]);
   const revMobileHeadRef = useRef<HTMLDivElement>(null);
 
   // Right-side editorial text column & line-by-line heading reveals (Instagram step)
@@ -209,16 +213,23 @@ export function ReviewsInstagramSection() {
 
   useGSAP(
     () => {
-      const section = sectionRef.current;
-      if (!section || prefersReducedMotion) return;
+      const track = trackRef.current;
+      if (!track || prefersReducedMotion) return;
 
       const getDims = () => computePhoneScale(window.innerWidth, window.innerHeight);
+      const getEnterY = () => {
+        const vh = window.innerHeight;
+        return (vh + 902 * getDims().halfScale) / 2 + 40;
+      };
 
-      // Initial deterministic state
+      // Initial deterministic state: Attractions intact, phone parked cleanly below viewport
+      attractionsSplitRef.current?.(0);
+      const splitProxy = { val: 0 };
+
       gsap.set(whiteBgRef.current, { opacity: 0 });
       gsap.set(phoneWrapperRef.current, {
         scale: () => getDims().halfScale,
-        y: () => getDims().halfY,
+        y: getEnterY,
         x: 0,
       });
 
@@ -261,6 +272,9 @@ export function ReviewsInstagramSection() {
       gsap.set(heartIconPopRef.current, { opacity: 0, scale: 0.5 });
 
       gsap.set(instaTextRef.current, { opacity: 0 });
+      if (textMetaRefs.current[2]) {
+        gsap.set(textMetaRefs.current[2], { pointerEvents: "none" });
+      }
       headingLineRefs.current.forEach((el) => {
         if (el) gsap.set(el, { yPercent: 105, opacity: 0 });
       });
@@ -268,8 +282,8 @@ export function ReviewsInstagramSection() {
         if (el) gsap.set(el, { y: 18, opacity: 0 });
       });
 
-      // Reviews-step side columns initial states
-      gsap.set(revSidesWrapRef.current, { opacity: 1 });
+      // Reviews-step side columns start hidden while Attractions occupies the stage
+      gsap.set(revSidesWrapRef.current, { opacity: 0 });
       gsap.set(revLeftRef.current, { x: 0, y: 20, opacity: 1 });
       gsap.set(revRightRef.current, { x: 0, y: -14, opacity: 1 });
       revLeftLinesRef.current.forEach((el) => {
@@ -291,41 +305,74 @@ export function ReviewsInstagramSection() {
       const ratingCounter = { val: 0 };
       let lastRatingText = "";
 
-      // Total scroll length = 900% (900vh) -> Beat 1 gets ~350vh strictly for readable reviews!
+      // Unified sticky track (1240svh -> 1140svh scrubbed scroll distance):
+      // 0.000..0.075: Attractions resting & interactive (clock-dial intro plays on arrival)
+      // 0.075..0.210: Split carousel left/right while the real Reviews phone rises from below
+      // 0.210..0.520: ~353svh readable Google Reviews scroll
+      // 0.540..1.000: Zoom out -> Safari dock -> Instagram -> profile scroll -> post 6 expand
       const tl = gsap.timeline({
         scrollTrigger: {
-          trigger: section,
+          trigger: track,
           start: "top top",
-          end: "+=900%",
-          pin: true,
-          scrub: 0.7,
-          anticipatePin: 1,
+          end: "bottom bottom",
+          scrub: 0.6,
           invalidateOnRefresh: true,
         },
       });
 
       // =========================================================
-      // BEAT 1 (0.00 -> 0.39, ~351vh): Scroll REAL reviews-strip.png from pixel 0 to very last review
+      // PHASE 0 -> 1 (0.075 -> 0.210): PART ATTRACTIONS + RISE PHONE
+      // =========================================================
+      tl.to(
+        splitProxy,
+        {
+          val: 1,
+          duration: 0.115,
+          ease: "power2.inOut",
+          onUpdate: () => {
+            attractionsSplitRef.current?.(splitProxy.val);
+          },
+        },
+        0.075
+      );
+      tl.to(
+        phoneWrapperRef.current,
+        {
+          y: () => getDims().halfY,
+          duration: 0.1,
+          ease: "power2.out",
+        },
+        0.11
+      );
+      tl.to(
+        revSidesWrapRef.current,
+        { opacity: 1, duration: 0.025, ease: "power2.out" },
+        0.195
+      );
+
+      // =========================================================
+      // BEAT 1 (0.210 -> 0.520, ~353svh): Scroll REAL reviews-strip.png from pixel 0 to very last review
+      // =========================================================
       tl.to(
         reviewsScrollRef.current,
         {
           y: -REV_SCROLL_MAX,
           ease: "none",
-          duration: 0.39,
+          duration: 0.31,
         },
-        0
+        0.21
       );
 
       // Restrained side editorial reveals during Beat 1 (smooth, calm, slow ease-out)
       revLeftLinesRef.current.forEach((el, i) => {
         if (!el) return;
-        tl.to(el, { xPercent: 0, opacity: 1, duration: 0.06, ease: "power2.out" }, 0.01 + i * 0.02);
+        tl.to(el, { xPercent: 0, opacity: 1, duration: 0.05, ease: "power2.out" }, 0.215 + i * 0.016);
       });
       if (revRightHeadingRef.current) {
-        tl.to(revRightHeadingRef.current, { xPercent: 0, opacity: 1, duration: 0.07, ease: "power2.out" }, 0.02);
+        tl.to(revRightHeadingRef.current, { xPercent: 0, opacity: 1, duration: 0.055, ease: "power2.out" }, 0.22);
       }
       if (revMobileHeadRef.current) {
-        tl.to(revMobileHeadRef.current, { opacity: 1, y: 0, duration: 0.06, ease: "power2.out" }, 0.01);
+        tl.to(revMobileHeadRef.current, { opacity: 1, y: 0, duration: 0.05, ease: "power2.out" }, 0.215);
       }
 
       // 4.8 count-up & 5 stars filling one by one (zero setState)
@@ -333,7 +380,7 @@ export function ReviewsInstagramSection() {
         ratingCounter,
         {
           val: 4.8,
-          duration: 0.16,
+          duration: 0.12,
           ease: "power2.out",
           onUpdate: () => {
             const text = ratingCounter.val.toFixed(1);
@@ -343,46 +390,38 @@ export function ReviewsInstagramSection() {
             }
           },
         },
-        0.04
+        0.23
       );
       revStarRefs.current.forEach((el, i) => {
         if (!el) return;
-        tl.to(el, { opacity: 1, scale: 1, duration: 0.035, ease: "power2.out" }, 0.05 + i * 0.025);
+        tl.to(el, { opacity: 1, scale: 1, duration: 0.028, ease: "power2.out" }, 0.24 + i * 0.02);
       });
 
       // Right phrases lighting up one by one as reviews scroll
       revWordRefs.current.forEach((el, i) => {
         if (!el) return;
-        tl.to(el, { opacity: 1, duration: 0.05, ease: "power1.out" }, 0.08 + i * 0.065);
+        tl.to(el, { opacity: 1, duration: 0.04, ease: "power1.out" }, 0.265 + i * 0.052);
       });
 
-      // Gentle differential vertical drift & faint ambient petal float
-      tl.to(revLeftRef.current, { y: -22, ease: "none", duration: 0.36 }, 0.02);
-      tl.to(revRightRef.current, { y: 20, ease: "none", duration: 0.36 }, 0.02);
-      revPetalRefs.current.forEach((el, i) => {
-        if (!el) return;
-        tl.to(
-          el,
-          { y: i % 2 === 0 ? -34 : 28, rotate: i % 2 === 0 ? 18 : -16, ease: "none", duration: 0.38 },
-          0
-        );
-      });
+      // Gentle differential vertical drift
+      tl.to(revLeftRef.current, { y: -22, ease: "none", duration: 0.285 }, 0.215);
+      tl.to(revRightRef.current, { y: 20, ease: "none", duration: 0.285 }, 0.215);
 
-      // Clean outward exit BEFORE the phone moves left (0.37 -> 0.42)
-      tl.to(revLeftRef.current, { x: -48, opacity: 0, duration: 0.05, ease: "power2.in" }, 0.37);
-      tl.to(revRightRef.current, { x: 48, opacity: 0, duration: 0.05, ease: "power2.in" }, 0.37);
-      tl.to(revSidesWrapRef.current, { opacity: 0, duration: 0.045, ease: "power2.in" }, 0.38);
+      // Clean outward exit BEFORE the phone moves left (0.50 -> 0.54)
+      tl.to(revLeftRef.current, { x: -48, opacity: 0, duration: 0.04, ease: "power2.in" }, 0.5);
+      tl.to(revRightRef.current, { x: 48, opacity: 0, duration: 0.04, ease: "power2.in" }, 0.5);
+      tl.to(revSidesWrapRef.current, { opacity: 0, duration: 0.035, ease: "power2.in" }, 0.508);
 
-      // Pause briefly on the last review (0.39 -> 0.425, ~31vh) before closing!
+      // Pause briefly on the last review (0.52 -> 0.54) before closing!
 
       // =========================================================
-      // BEAT 2 (0.425 -> 0.50): Zoom out to full phone (centered), bg turns white
+      // BEAT 2 (0.54 -> 0.60): Zoom out to full phone (centered), bg turns white
       // =========================================================
       tl.to(
         whiteBgRef.current,
         {
           opacity: 1,
-          duration: 0.075,
+          duration: 0.06,
           ease: "power2.inOut",
           onStart: () => {
             if (reviewsDragRef.current) {
@@ -391,7 +430,7 @@ export function ReviewsInstagramSection() {
             }
           },
         },
-        0.425
+        0.54
       );
       tl.to(
         phoneWrapperRef.current,
@@ -399,21 +438,21 @@ export function ReviewsInstagramSection() {
           scale: () => getDims().fullScale,
           y: () => getDims().fullY,
           x: 0,
-          duration: 0.075,
+          duration: 0.06,
           ease: "power3.inOut",
         },
-        0.425
+        0.54
       );
 
       // =========================================================
-      // BEAT 3 (0.50 -> 0.60): CLOSE REVIEWS into Safari dock icon
+      // BEAT 3 (0.60 -> 0.68): CLOSE REVIEWS into Safari dock icon
       // =========================================================
       tl.to(
         reviewsHomeBarRef.current,
-        { y: -14, scaleX: 1.18, duration: 0.025, ease: "power2.out" },
-        0.5
+        { y: -14, scaleX: 1.18, duration: 0.02, ease: "power2.out" },
+        0.6
       );
-      tl.to(homeScreenRef.current, { scale: 1, duration: 0.09, ease: "power3.out" }, 0.505);
+      tl.to(homeScreenRef.current, { scale: 1, duration: 0.072, ease: "power3.out" }, 0.604);
       tl.to(
         reviewsScreenRef.current,
         {
@@ -421,206 +460,201 @@ export function ReviewsInstagramSection() {
           x: SAFARI_ICON.cx - 201,
           y: SAFARI_ICON.cy - 437,
           borderRadius: "105px",
-          duration: 0.075,
+          duration: 0.06,
           ease: "power3.inOut",
         },
-        0.505
+        0.604
       );
       tl.to(
         reviewsScreenRef.current,
-        { opacity: 0, scale: 0.11, duration: 0.025, ease: "power2.in" },
-        0.575
+        { opacity: 0, scale: 0.11, duration: 0.02, ease: "power2.in" },
+        0.66
       );
 
-      // Short pause on real Home Screen (0.60 -> 0.625)
+      // Short pause on real Home Screen (0.68 -> 0.70)
 
       // =========================================================
-      // BEAT 4 (0.625 -> 0.72): OPEN INSTAGRAM + Phone scales to 85% & glides to 28% left
+      // BEAT 4 (0.70 -> 0.78): OPEN INSTAGRAM + Phone scales to 93% & glides to 28% left
       // =========================================================
       tl.to(
         instaPressRef.current,
-        { opacity: 0.38, scale: 0.9, duration: 0.02, ease: "power2.out" },
-        0.625
+        { opacity: 0.38, scale: 0.9, duration: 0.016, ease: "power2.out" },
+        0.7
       );
       tl.to(
         instaPressRef.current,
-        { opacity: 0, scale: 1, duration: 0.015, ease: "power2.out" },
-        0.645
+        { opacity: 0, scale: 1, duration: 0.012, ease: "power2.out" },
+        0.716
       );
-      tl.to(igAppRef.current, { opacity: 1, duration: 0.01, ease: "none" }, 0.64);
+      tl.to(igAppRef.current, { opacity: 1, duration: 0.008, ease: "none" }, 0.712);
       tl.to(
         igAppRef.current,
-        { scale: 1, borderRadius: "0px", duration: 0.075, ease: "power3.out" },
-        0.64
+        { scale: 1, borderRadius: "0px", duration: 0.06, ease: "power3.out" },
+        0.712
       );
-      // Scale phone to 85% of full-view & glide left to center = 28% vw (top on mobile)
       tl.to(
         phoneWrapperRef.current,
         {
           scale: () => getDims().igScale,
           x: () => getDims().igX,
           y: () => getDims().igY,
-          duration: 0.085,
+          duration: 0.068,
           ease: "power3.inOut",
         },
-        0.635
+        0.708
       );
 
       // Text column fades in & heading lines reveal ONE BY ONE as phone settles
-      tl.to(instaTextRef.current, { opacity: 1, duration: 0.03, ease: "none" }, 0.675);
+      tl.to(instaTextRef.current, { opacity: 1, duration: 0.024, ease: "none" }, 0.74);
       if (textMetaRefs.current[0]) {
-        tl.to(textMetaRefs.current[0], { y: 0, opacity: 1, duration: 0.04, ease: "power3.out" }, 0.675);
+        tl.to(textMetaRefs.current[0], { y: 0, opacity: 1, duration: 0.032, ease: "power3.out" }, 0.74);
       }
       headingLineRefs.current.forEach((line, i) => {
         if (!line) return;
         tl.to(
           line,
-          { yPercent: 0, opacity: 1, duration: 0.045, ease: "power3.out" },
-          0.69 + i * 0.022
+          { yPercent: 0, opacity: 1, duration: 0.036, ease: "power3.out" },
+          0.752 + i * 0.018
         );
       });
       if (textMetaRefs.current[1]) {
-        tl.to(textMetaRefs.current[1], { y: 0, opacity: 1, duration: 0.04, ease: "power3.out" }, 0.745);
+        tl.to(textMetaRefs.current[1], { y: 0, opacity: 1, duration: 0.032, ease: "power3.out" }, 0.796);
       }
       if (textMetaRefs.current[2]) {
-        tl.to(textMetaRefs.current[2], { y: 0, opacity: 1, duration: 0.04, ease: "power3.out" }, 0.76);
+        tl.to(
+          textMetaRefs.current[2],
+          { y: 0, opacity: 1, pointerEvents: "auto", duration: 0.032, ease: "power3.out" },
+          0.808
+        );
       }
 
       // =========================================================
-      // BEAT 5 (0.74 -> 0.86): Scroll Instagram Profile -> sticky tab bar lock
+      // BEAT 5 (0.795 -> 0.895): Scroll Instagram Profile -> sticky tab bar lock
       // =========================================================
-      tl.to(igBioRef.current, { y: -IG_BIO_H, duration: 0.09, ease: "power1.inOut" }, 0.74);
-      tl.to(igTabsRef.current, { y: -IG_BIO_H, duration: 0.09, ease: "power1.inOut" }, 0.74);
-      tl.to(igGridRef.current, { y: -IG_BIO_H, duration: 0.09, ease: "power1.inOut" }, 0.74);
+      tl.to(igBioRef.current, { y: -IG_BIO_H, duration: 0.075, ease: "power1.inOut" }, 0.795);
+      tl.to(igTabsRef.current, { y: -IG_BIO_H, duration: 0.075, ease: "power1.inOut" }, 0.795);
+      tl.to(igGridRef.current, { y: -IG_BIO_H, duration: 0.075, ease: "power1.inOut" }, 0.795);
       tl.to(
         igGridRef.current,
-        { y: -(IG_BIO_H + GRID_EXTRA_SCROLL), duration: 0.025, ease: "power2.out" },
-        0.83
+        { y: -(IG_BIO_H + GRID_EXTRA_SCROLL), duration: 0.02, ease: "power2.out" },
+        0.87
       );
 
-      // Pause briefly on clearly visible 2+ rows of posts (0.855 -> 0.88)
+      // Pause briefly on clearly visible 2+ rows of posts (0.89 -> 0.91)
 
       // =========================================================
-      // BEAT 6 (0.88 -> 1.00): Tap 6th post (cloud bed) -> expand -> heart pop
+      // BEAT 6 (0.91 -> 1.00): Tap 6th post (cloud bed) -> expand -> heart pop
       // =========================================================
       tl.to(
         postTapRef.current,
-        { opacity: 0.65, scale: 1.05, duration: 0.02, ease: "power2.out" },
-        0.88
+        { opacity: 0.65, scale: 1.05, duration: 0.015, ease: "power2.out" },
+        0.91
       );
       tl.to(
         postTapRef.current,
-        { opacity: 0, scale: 1.4, duration: 0.02, ease: "power2.out" },
-        0.9
+        { opacity: 0, scale: 1.4, duration: 0.015, ease: "power2.out" },
+        0.925
       );
-      tl.to(igPostRef.current, { opacity: 1, duration: 0.01, ease: "none" }, 0.895);
+      tl.to(igPostRef.current, { opacity: 1, duration: 0.008, ease: "none" }, 0.922);
       tl.to(
         igPostRef.current,
-        { scale: 1, borderRadius: "0px", duration: 0.055, ease: "power3.out" },
-        0.895
+        { scale: 1, borderRadius: "0px", duration: 0.042, ease: "power3.out" },
+        0.922
       );
       tl.to(
         heartBurstRef.current,
-        { opacity: 0.92, scale: 1.15, duration: 0.02, ease: "back.out(2.2)" },
-        0.95
+        { opacity: 0.92, scale: 1.15, duration: 0.016, ease: "back.out(2.2)" },
+        0.964
       );
       tl.to(
         heartBurstRef.current,
-        { opacity: 0, scale: 1.4, duration: 0.025, ease: "power2.out" },
-        0.97
+        { opacity: 0, scale: 1.4, duration: 0.02, ease: "power2.out" },
+        0.98
       );
       tl.to(
         heartIconPopRef.current,
-        { opacity: 1, scale: 1.42, duration: 0.02, ease: "back.out(2.6)" },
-        0.95
+        { opacity: 1, scale: 1.42, duration: 0.016, ease: "back.out(2.6)" },
+        0.964
       );
       tl.to(
         heartIconPopRef.current,
-        { scale: 1, opacity: 0, duration: 0.025, ease: "power2.out" },
-        0.97
+        { scale: 1, opacity: 0, duration: 0.02, ease: "power2.out" },
+        0.98
       );
     },
-    { scope: sectionRef, dependencies: [prefersReducedMotion] }
+    { scope: trackRef, dependencies: [prefersReducedMotion] }
   );
 
   if (prefersReducedMotion) {
     return (
-      <section
-        id="reviews"
-        className="w-full bg-[#FFFFFF] px-5 py-20 text-[#0E0E0E] md:px-12"
-        aria-label="Google Reviews and Instagram"
-      >
-        <div className="mx-auto max-w-[1300px] space-y-5 border-t border-[#0E0E0E]/15 pt-10">
-          <span className="font-sans text-xs tracking-[0.22em] text-[#E3593C] uppercase">
-            {SITE_CONFIG.instagramHandle}
-          </span>
-          <h2 className="font-serif text-5xl font-light">
-            Follow us for updates and discounts
-          </h2>
-          <p className="font-sans text-sm text-[#0E0E0E]/70">
-            New offers, room updates and Murdeshwar moments.
-          </p>
-          <MagneticButton variant="orange" href="https://instagram.com/nayaks_sujay">
-            Follow on Instagram
-          </MagneticButton>
-        </div>
-      </section>
+      <>
+        <AttractionsSection />
+        <section
+          id="reviews"
+          className="w-full bg-[#FFFFFF] px-5 py-20 text-[#0E0E0E] md:px-12"
+          aria-label="Google Reviews and Instagram"
+        >
+          <div className="mx-auto max-w-[1300px] space-y-5 border-t border-[#0E0E0E]/15 pt-10">
+            <span className="font-sans text-xs tracking-[0.22em] text-[#E3593C] uppercase">
+              {SITE_CONFIG.instagramHandle}
+            </span>
+            <h2 className="font-serif text-5xl font-light">
+              Follow us for updates and discounts
+            </h2>
+            <p className="font-sans text-sm text-[#0E0E0E]/70">
+              New offers, room updates and Murdeshwar moments.
+            </p>
+            <MagneticButton variant="orange" href="https://instagram.com/nayaks_sujay">
+              Follow on Instagram
+            </MagneticButton>
+          </div>
+        </section>
+      </>
     );
   }
 
   return (
-    <section
-      id="reviews"
-      ref={sectionRef}
-      className="relative h-[100svh] w-full overflow-hidden bg-[#0E0E0E]"
-      aria-label="Google Reviews and Instagram Showcase"
-    >
-      {/* Opacity-only white background fade */}
+    <div ref={trackRef} className="relative h-[1240svh] w-full bg-[#0E0E0E]">
+      {/* Anchor ranges for navbar active highlights & scrollTo("#attractions" / "#reviews") */}
       <div
-        ref={whiteBgRef}
-        data-reviews-white="true"
+        id="attractions"
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[#FFFFFF] will-change-[opacity]"
+        className="pointer-events-none absolute inset-x-0 top-0"
+        style={{ height: "239svh" }}
+      />
+      <div
+        id="reviews"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0"
+        style={{ top: "239svh" }}
       />
 
-      {/* Section label pill removed per cleanup request */}
+      <section
+        ref={stageRef}
+        className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#0E0E0E]"
+        aria-label="Nearby Attractions, Google Reviews, and Instagram Showcase"
+      >
+        {/* Opacity-only white background fade */}
+        <div
+          ref={whiteBgRef}
+          data-reviews-white="true"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[#FFFFFF] will-change-[opacity]"
+        />
 
-      {/* Main pinned stage */}
-      <div className="relative z-10 flex h-full w-full items-center justify-center">
+        {/* Layer 1: Live WebGL Attractions Carousel (splits cleanly left & right on scroll) */}
+        <div className="absolute inset-0 z-10">
+          <AttractionsAtlasView splitRef={attractionsSplitRef} background="transparent" />
+        </div>
+
+        {/* Layer 2: Google Reviews iPhone + Side Columns + Instagram CTA */}
+        <div className="pointer-events-none relative z-20 flex h-full w-full items-center justify-center">
         {/* === RESTRAINED REVIEWS-STEP SIDE COLUMNS (exit outward before Beat 2) === */}
         <div
           ref={revSidesWrapRef}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-10 overflow-hidden will-change-[opacity]"
         >
-          {/* Thin faint hairline architectural rules */}
-          <div className="hidden lg:block">
-            <span className="absolute top-[22%] left-0 h-px w-[22%] bg-[#E3593C]/20" />
-            <span className="absolute right-0 bottom-[22%] h-px w-[22%] bg-[#E3593C]/20" />
-            <span className="absolute top-[16%] bottom-[16%] left-[28%] w-px bg-[#FFFFFF]/[0.06]" />
-            <span className="absolute top-[16%] right-[28%] bottom-[16%] w-px bg-[#FFFFFF]/[0.06]" />
-          </div>
-
-          {/* 3 restrained faint drifting petals */}
-          <div
-            ref={(el) => { revPetalRefs.current[0] = el; }}
-            className="absolute top-[26%] left-[20%] hidden opacity-[0.09] will-change-transform lg:block"
-          >
-            <SujayFlower size={28} color="#E3593C" />
-          </div>
-          <div
-            ref={(el) => { revPetalRefs.current[1] = el; }}
-            className="absolute right-[18%] bottom-[28%] hidden opacity-[0.08] will-change-transform lg:block"
-          >
-            <SujayFlower size={34} color="#E3593C" />
-          </div>
-          <div
-            ref={(el) => { revPetalRefs.current[2] = el; }}
-            className="absolute top-[64%] left-[8%] hidden opacity-[0.07] will-change-transform lg:block"
-          >
-            <SujayFlower size={20} color="#FFFFFF" />
-          </div>
-
           {/* DESKTOP LEFT: Loved by our guests / Never fails to delight. / 4.8 + stars */}
           <div
             ref={revLeftRef}
@@ -654,7 +688,7 @@ export function ReviewsInstagramSection() {
               </span>
             </h3>
 
-            <div className="mt-8 border-t border-[#FFFFFF]/12 pt-5">
+            <div className="mt-8">
               <div className="flex items-baseline gap-3">
                 <span
                   ref={revRatingNumRef}
@@ -697,7 +731,7 @@ export function ReviewsInstagramSection() {
               </span>
             </h3>
 
-            <div className="mt-8 flex flex-col gap-3 border-t border-[#FFFFFF]/12 pt-5 font-sans text-sm tracking-[0.04em] text-[#FFFFFF]">
+            <div className="mt-8 flex flex-col gap-3 font-sans text-sm tracking-[0.04em] text-[#FFFFFF]">
               {[
                 "Spotless rooms.",
                 "Warm hospitality.",
@@ -718,12 +752,12 @@ export function ReviewsInstagramSection() {
           {/* MOBILE ONLY: restrained heading & rating neatly above the phone */}
           <div
             ref={revMobileHeadRef}
-            className="absolute inset-x-5 top-[86px] flex flex-col items-center text-center will-change-transform lg:hidden"
+            className="absolute inset-x-5 top-[82px] flex flex-col items-center text-center will-change-transform lg:hidden"
           >
-            <p className="font-serif text-[26px] font-light leading-tight text-[#FFFFFF]">
+            <p className="font-serif text-[25px] font-light leading-tight text-[#FFFFFF]">
               Never fails <span className="italic text-[#E3593C]">to delight.</span>
             </p>
-            <div className="mt-1.5 flex items-center gap-2 font-sans text-[11px] text-[#FFFFFF]/70">
+            <div className="mt-1 flex items-center gap-2 font-sans text-[11px] text-[#FFFFFF]/70">
               <span className="font-medium text-[#FFFFFF]">4.8</span>
               <Star className="h-3 w-3 fill-[#E3593C] text-[#E3593C]" />
               <span>· 186 Google reviews</span>
@@ -736,7 +770,7 @@ export function ReviewsInstagramSection() {
           ref={phoneWrapperRef}
           data-hide-cursor="true"
           style={{ aspectRatio: "430 / 902" }}
-          className="relative z-20 w-[430px] shrink-0 select-none will-change-transform"
+          className="pointer-events-auto relative z-20 w-[430px] shrink-0 select-none will-change-transform"
         >
           {/* Baked static two-layer contact shadow */}
           <div aria-hidden="true" className="pointer-events-none">
@@ -1007,7 +1041,7 @@ export function ReviewsInstagramSection() {
         <div
           ref={instaTextRef}
           className={`z-20 flex flex-col will-change-transform ${isMobile
-            ? "absolute inset-x-6 bottom-7 items-center text-center"
+            ? "absolute inset-x-5 bottom-[max(18px,env(safe-area-inset-bottom))] items-center text-center"
             : "absolute top-1/2 left-[52%] right-[12%] -translate-y-1/2 items-start text-left"
             }`}
         >
@@ -1015,15 +1049,15 @@ export function ReviewsInstagramSection() {
             ref={(el) => {
               textMetaRefs.current[0] = el;
             }}
-            className="mb-4 flex items-center gap-3 will-change-transform md:mb-5"
+            className="mb-2.5 flex items-center gap-2.5 will-change-transform md:mb-5 md:gap-3"
           >
-            <SujayFlower size={22} color="#E3593C" />
-            <span className="font-sans text-[11px] font-semibold tracking-[0.26em] text-[#E3593C] uppercase">
+            <SujayFlower size={isMobile ? 18 : 22} color="#E3593C" />
+            <span className="font-sans text-[10.5px] font-semibold tracking-[0.24em] text-[#E3593C] uppercase md:text-[11px] md:tracking-[0.26em]">
               {SITE_CONFIG.instagramHandle}
             </span>
           </div>
 
-          <h2 className="font-serif text-[clamp(2rem,4.5vw,4.7rem)] font-light leading-[1.06] tracking-[-0.025em] text-[#0E0E0E]">
+          <h2 className="font-serif text-[clamp(1.6rem,7.2vw,2.35rem)] font-light leading-[1.06] tracking-[-0.025em] text-[#0E0E0E] md:text-[clamp(2rem,4.5vw,4.7rem)]">
             {["Follow us", "for updates", "and discounts"].map((line, i) => (
               <span key={line} className="block overflow-hidden py-[0.1em] -my-[0.06em]">
                 <span
@@ -1043,7 +1077,7 @@ export function ReviewsInstagramSection() {
             ref={(el) => {
               textMetaRefs.current[1] = el;
             }}
-            className="mt-4 max-w-md font-sans text-xs leading-relaxed text-[#0E0E0E]/68 will-change-transform md:mt-6 md:text-[15px]"
+            className="mt-2.5 max-w-xs font-sans text-[11.5px] leading-snug text-[#0E0E0E]/68 will-change-transform md:mt-6 md:max-w-md md:text-[15px] md:leading-relaxed"
           >
             New offers, room updates and Murdeshwar moments.
           </p>
@@ -1052,11 +1086,11 @@ export function ReviewsInstagramSection() {
             ref={(el) => {
               textMetaRefs.current[2] = el;
             }}
-            className="mt-6 will-change-transform md:mt-8"
+            className="mt-4 will-change-transform md:mt-8"
           >
             <MagneticButton
               variant="orange"
-              size={isMobile ? "md" : "lg"}
+              size={isMobile ? "sm" : "lg"}
               href="https://instagram.com/nayaks_sujay"
               cursorLabel="FOLLOW"
             >
@@ -1066,5 +1100,6 @@ export function ReviewsInstagramSection() {
         </div>
       </div>
     </section>
+    </div>
   );
 }

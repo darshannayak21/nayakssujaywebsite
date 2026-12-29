@@ -18,6 +18,9 @@ html {
   background-color: var(--chalk);
   color: var(--obsidian);
   scroll-behavior: auto;
+  scrollbar-gutter: stable;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Smooth custom cursor only on capable fine-pointer desktops */
@@ -156,10 +159,85 @@ html {
   }
 }
 
-/* Hide bottom-right floating flower button when pointer is over the iPhone */
-body[data-over-phone="true"] .rotating-scroll-badge {
+/* Hide bottom-right floating flower button while the opening loader flower is flying into place */
+body[data-loading="true"] .rotating-scroll-badge {
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+/* Hide bottom-right floating flower button when pointer is over the iPhone (never during Homecoming where it IS the logo) */
+body[data-over-phone="true"]:not([data-homecoming="true"]) .rotating-scroll-badge {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Hide Three Glass Pebbles navbar cleanly when The Homecoming curtain is active */
+body[data-homecoming="true"] [data-nav-theme] {
+  opacity: 0 !important;
+  transform: translateY(-24px);
+  pointer-events: none !important;
+}
+
+/* Disable hover scale & cursor hint on the flower once it docks as The Homecoming logo */
+body[data-homecoming="true"] .rotating-scroll-badge {
+  pointer-events: none !important;
+  transition: none !important;
+}
+
+/* Turn custom cursor crisp white while the orange Homecoming curtain is active */
+body[data-homecoming="true"] [data-cursor-ring] {
+  border-color: rgba(255, 255, 255, 0.85) !important;
+  color: #FFFFFF !important;
+}
+body[data-homecoming="true"] [data-cursor-ring].bg-\[\#E3593C\] {
+  background-color: #FFFFFF !important;
+  border-color: #FFFFFF !important;
+  color: #E3593C !important;
+}
+body[data-homecoming="true"] [data-cursor-ring].bg-\[\#E3593C\]\/12 {
+  background-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* Docked hero flower matched to muted navbar link text color (never harsh black) */
+[data-hero-lockup][data-docked="true"][data-theme="light"] [data-lockup-flower] {
+  color: rgba(20, 17, 15, 0.68);
+}
+[data-hero-lockup][data-docked="true"][data-theme="dark"] [data-lockup-flower] {
+  color: rgba(250, 246, 241, 0.72);
+}
+[data-hero-lockup][data-handed-off="true"] {
+  opacity: 0 !important;
+  visibility: hidden;
+}
+
+/* Single blur layer glass pebble tokens */
+.glass-pebble {
+  background-color: rgba(250, 246, 241, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  color: #14110F;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 12px 38px -12px rgba(20, 17, 15, 0.18),
+    0 2px 10px -2px rgba(20, 17, 15, 0.06);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+[data-nav-theme="dark"] .glass-pebble {
+  background-color: rgba(14, 14, 16, 0.62);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #FAF6F1;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 14px 42px -12px rgba(0, 0, 0, 0.52);
+}
+
+.glass-pebble-transparent {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 /* SplitText line clip helper */

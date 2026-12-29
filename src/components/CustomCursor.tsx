@@ -63,13 +63,10 @@ export function CustomCursor() {
     let prevLabel = "";
     let prevInteractive = false;
     let prevHidden = false;
+    let lastX = -1;
+    let lastY = -1;
 
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      xTo(e.clientX);
-      yTo(e.clientY);
-
-      const target = e.target as HTMLElement | null;
+    const syncFromTarget = (target: HTMLElement | null) => {
       const hideZone = Boolean(target?.closest("[data-hide-cursor]"));
 
       if (hideZone !== prevHidden) {
@@ -103,6 +100,20 @@ export function CustomCursor() {
       }
     };
 
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      xTo(e.clientX);
+      yTo(e.clientY);
+      syncFromTarget(e.target as HTMLElement | null);
+    };
+
+    const onScroll = () => {
+      if (lastX < 0 || lastY < 0) return;
+      syncFromTarget(document.elementFromPoint(lastX, lastY) as HTMLElement | null);
+    };
+
     const onLeave = () => {
       setVisible(false);
       delete document.body.dataset.overPhone;
@@ -112,6 +123,7 @@ export function CustomCursor() {
     const onUp = () => setIsPressed(false);
 
     window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("mouseleave", onLeave);
     document.addEventListener("mouseenter", onEnter);
     window.addEventListener("pointerdown", onDown);
@@ -121,6 +133,7 @@ export function CustomCursor() {
       document.body.classList.remove("has-custom-cursor");
       delete document.body.dataset.overPhone;
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("scroll", onScroll);
       document.removeEventListener("mouseleave", onLeave);
       document.removeEventListener("mouseenter", onEnter);
       window.removeEventListener("pointerdown", onDown);
@@ -144,7 +157,8 @@ export function CustomCursor() {
         }`}
       >
         <div
-          className={`flex items-center justify-center rounded-full border transition-[width,height,background-color,border-color,transform] duration-200 ease-[cubic-bezier(0.19,1,0.22,1)] ${
+          data-cursor-ring
+          className={`flex items-center justify-center rounded-full border transition-[width,height,background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.19,1,0.22,1)] ${
             hasLabel
               ? "h-16 min-w-20 gap-1.5 border-[#E3593C] bg-[#E3593C] px-4 text-[#FFFFFF]"
               : isHoveringInteractive

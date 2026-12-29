@@ -4,11 +4,13 @@ import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Phone, MapPin } from "lucide-react";
 import { SiteHeader } from "./SiteHeader";
+import { PageLoader } from "./PageLoader";
 import { MockHeroSection } from "./MockHeroSection";
 import { AboutSection } from "./AboutSection";
 import { AmenitiesSection } from "./AmenitiesSection";
 import { RoomsSection } from "./RoomsSection";
 import { ReviewsInstagramSection } from "./ReviewsInstagramSection";
+import { HomecomingSection } from "./HomecomingSection";
 import { SujayFlower } from "./SujayFlower";
 import { MagneticButton } from "./MagneticButton";
 import { useSmoothScroll } from "./SmoothScrollProvider";
@@ -47,12 +49,14 @@ export function HomeClient() {
 
   return (
     <main className="relative w-full overflow-x-clip">
+      <PageLoader />
       <SiteHeader onOpenDetailsPrompt={() => openModal()} />
       <MockHeroSection />
       <AboutSection onOpenDetailsPrompt={() => openModal()} />
       <AmenitiesSection />
       <RoomsSection onSelectRoom={(room) => openModal(room)} />
       <ReviewsInstagramSection />
+      <HomecomingSection onOpenDetailsPrompt={() => openModal()} />
 
       {/* Clean quick-enquiry modal */}
       <AnimatePresence>
@@ -75,7 +79,7 @@ export function HomeClient() {
               exit={{ opacity: 0, scale: 0.95, y: 12 }}
               transition={{ duration: 0.35, ease: [0.19, 1, 0.22, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-lg border border-[#0E0E0E]/15 bg-[#FFFFFF] p-8 text-[#0E0E0E] shadow-2xl md:p-10"
+              className="relative max-h-[90svh] w-full max-w-lg overflow-y-auto overscroll-contain border border-[#0E0E0E]/15 bg-[#FFFFFF] p-6 text-[#0E0E0E] shadow-2xl md:p-10"
             >
               <button
                 type="button"

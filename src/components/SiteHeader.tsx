@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Menu, PhoneCall, X } from "lucide-react";
+import { AnimatePresence, motion, useMotionValue, useSpring } from "framer-motion";
+import { Menu, Phone, X } from "lucide-react";
 import { SujayFlower } from "./SujayFlower";
 import { useSmoothScroll } from "./SmoothScrollProvider";
 import { SITE_CONFIG } from "@/data/siteConfig";
@@ -12,62 +12,66 @@ interface SiteHeaderProps {
 }
 
 const NAV_LINKS = [
-  {
-    id: "about",
-    label: "About",
-    preview: "/images/about-coastal-corridor.webp",
-    caption: "Murdeshwar Coast",
-  },
-  {
-    id: "amenities",
-    label: "Amenities",
-    preview: "/images/about-arabian-sea.webp",
-    caption: "Everything, taken care of",
-  },
-  {
-    id: "rooms",
-    label: "Rooms",
-    preview: "/images/room-fourbed-sunset.webp",
-    caption: "4 ways to stay",
-  },
-  {
-    id: "reviews",
-    label: "Reviews",
-    preview: "/ig-post.png",
-    caption: "4.8 ★ · 186 reviews",
-  },
+  { id: "about", label: "About" },
+  { id: "amenities", label: "Amenities" },
+  { id: "rooms", label: "Rooms" },
+  { id: "attractions", label: "Attractions" },
+  { id: "reviews", label: "Reviews" },
 ] as const;
 
 type NavId = (typeof NAV_LINKS)[number]["id"];
 
+const SMOOTH_SPRING = { type: "spring", stiffness: 320, damping: 34, mass: 0.9 } as const;
+const NO_BOUNCE_EASE = [0.22, 1, 0.36, 1] as const;
+
 /**
- * "THE HORIZON" Navbar:
- * - Full-width solid #E3593C band (76px -> slims to 56px on scroll down, returns on scroll up).
- * - Wipes down cleanly as the Hero logo docks into the top-left (turning crisp white).
- * - Bottom edge is a live animated SVG sea wave reacting to scroll velocity & hovered links.
- * - Half-set white sun sits on the wave beneath the active section and glides across on scroll.
- * - Hovering a link lifts the word, swells the wave beneath it, and drops a small image preview.
- * - Book Now pill fills with black upward like a rising tide.
- * - Mobile menu rises as a full-screen orange tide with large staggered links.
+ * "THREE GLASS PEBBLES" Navbar:
+ * - No solid band, no wave line, no sun, no tagline.
+ * - Three separate floating translucent pieces, 18px from top, 56px tall:
+ *   Left (flower + SUJAY), Center (links with sliding glass highlight), Right (phone icon + Book Now).
+ * - Scrolling down glides all three pieces inward into ONE slim centered glass capsule (48px tall).
+ *   Scrolling up separates them cleanly back apart.
+ * - Only one backdrop-filter blur layer per visible surface (zero double-blur seams).
+ * - Book Now is the ONLY solid orange (#E3593C) element, with gentle magnetic hover.
+ * - Light ivory glass (55%) on light sections; smoked black glass with ivory text on dark sections.
+ * - Mobile: two pebbles (logo, menu); the menu pebble expands smoothly into a glass panel.
  */
 export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
-  const bandWrapRef = useRef<HTMLDivElement>(null);
-  const wavePathRef = useRef<SVGPathElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  const linkRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-
-  const visibleRef = useRef(false);
-  const hoverXRef = useRef<number | null>(null);
-  const hoverStrengthRef = useRef(0);
-  const velocityRef = useRef(0);
-  const phaseRef = useRef(0);
+  const rowRef = useRef<HTMLDivElement>(null);
   const lastScrollYRef = useRef(0);
+  const mergedRef = useRef(false);
+  const shownRef = useRef(false);
+  const logoVisibleRef = useRef(false);
 
-  const [hoveredLink, setHoveredLink] = useState<NavId | null>(null);
+  const [visible, setVisible] = useState(false);
+  const [merged, setMerged] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [activeId, setActiveId] = useState<NavId>("about");
+  const [hoveredId, setHoveredId] = useState<NavId | null>(null);
+  const [logoShown, setLogoShown] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   const { scrollTo, subscribeScroll, lenis, prefersReducedMotion } = useSmoothScroll();
 
-  // Pause Lenis and support Escape key while mobile orange tide menu is open
+  // Gentle magnetic spring motion for the solid orange Book Now pill (no bounce)
+  const magX = useMotionValue(0);
+  const magY = useMotionValue(0);
+  const springX = useSpring(magX, { stiffness: 260, damping: 26, mass: 0.6 });
+  const springY = useSpring(magY, { stiffness: 260, damping: 26, mass: 0.6 });
+
+  const onBookMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (prefersReducedMotion || e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    magX.set(dx * 0.2);
+    magY.set(dy * 0.24);
+  };
+  const onBookLeave = () => {
+    magX.set(0);
+    magY.set(0);
+  };
+
   useEffect(() => {
     if (!mobileMenuOpen) return;
     lenis?.stop();
@@ -81,378 +85,361 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
     };
   }, [mobileMenuOpen, lenis]);
 
-  // Measure horizontal center of a nav link relative to the full header width
-  const measureLinkCenterX = (id: NavId) => {
-    const btn = linkRefs.current[id];
-    const header = bandWrapRef.current;
-    if (!btn || !header) return null;
-    const br = btn.getBoundingClientRect();
-    const hr = header.getBoundingClientRect();
-    return br.left - hr.left + br.width / 2;
-  };
-
-  // Subscribe to single shared Lenis scroll bus (ZERO React setState on scroll!)
+  // Single shared Lenis scroll bus (updates state ONLY on discrete flips — zero per-frame React churn!)
   useEffect(() => {
     lastScrollYRef.current = typeof window !== "undefined" ? window.scrollY : 0;
 
     return subscribeScroll((y) => {
-      const wrap = bandWrapRef.current;
-      if (!wrap) return;
-
+      const vh = window.innerHeight || 900;
       const delta = y - lastScrollYRef.current;
       lastScrollYRef.current = y;
 
-      // Feed velocity into wave ripple amplitude
-      velocityRef.current = Math.min(28, velocityRef.current + Math.abs(delta) * 0.22);
+      const heroEl = document.getElementById("top");
+      const dockEnd = Math.max(200, (heroEl?.offsetHeight ?? vh) - 80);
 
-      // Show Horizon band right as Hero logo docks into top-left (constant height, zero slim jump)
-      const shouldShow = y > window.innerHeight * 0.56;
-      if (shouldShow !== visibleRef.current) {
-        visibleRef.current = shouldShow;
-        wrap.dataset.visible = shouldShow ? "true" : "false";
+      // Show glass pebbles right as the hero flower glides toward top-left
+      const nextShown = prefersReducedMotion ? true : y > dockEnd * 0.5;
+      if (nextShown !== shownRef.current) {
+        shownRef.current = nextShown;
+        setVisible(nextShown);
       }
+
+      // Exact sub-pixel handoff once flying flower completes its scrub timeline
+      const nextLogoShown = prefersReducedMotion ? true : y >= dockEnd;
+      if (nextLogoShown !== logoVisibleRef.current) {
+        logoVisibleRef.current = nextLogoShown;
+        setLogoShown(nextLogoShown);
+      }
+
+      // Merge three pebbles -> one slim capsule when scrolling down past Hero; separate on scroll up
+      if (y > vh * 0.95) {
+        if (delta > 10 && !mergedRef.current) {
+          mergedRef.current = true;
+          setMerged(true);
+        } else if (delta < -8 && mergedRef.current) {
+          mergedRef.current = false;
+          setMerged(false);
+        }
+      } else if (mergedRef.current) {
+        mergedRef.current = false;
+        setMerged(false);
+      }
+
+      // Detect active section for sliding glass highlight + light/smoked-black theme
+      const probeY = Math.min(vh * 0.28, 180);
+      let nextActive: NavId = "about";
+      for (const link of NAV_LINKS) {
+        const el = document.getElementById(link.id);
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (r.top <= probeY && r.bottom >= probeY) {
+          nextActive = link.id;
+          break;
+        }
+      }
+      setActiveId((prev) => (prev === nextActive ? prev : nextActive));
+
+      let nextTheme: "light" | "dark" = "light";
+      if (nextActive === "rooms" || nextActive === "attractions") {
+        nextTheme = "dark";
+      } else if (nextActive === "reviews") {
+        const whiteLayer = document.querySelector<HTMLElement>("[data-reviews-white]");
+        const whiteOpacity = whiteLayer
+          ? parseFloat(getComputedStyle(whiteLayer).opacity)
+          : 0;
+        nextTheme = whiteOpacity > 0.5 ? "light" : "dark";
+      }
+      setTheme((prev) => {
+        if (prev === nextTheme) return prev;
+        const lockup = document.querySelector<HTMLElement>("[data-hero-lockup]");
+        if (lockup) lockup.dataset.theme = nextTheme;
+        return nextTheme;
+      });
     });
-  }, [subscribeScroll]);
-
-  // Continuous 60fps sea wave & riding sun RAF loop (SVG path + transform only!)
-  useEffect(() => {
-    const pathEl = wavePathRef.current;
-    if (!pathEl) return;
-
-    const buildStaticWave = () => {
-      pathEl.setAttribute(
-        "d",
-        "M0,0 L1440,0 L1440,10 Q1260,18 1080,10 T720,10 T360,10 T0,10 Z"
-      );
-    };
-
-    if (prefersReducedMotion) {
-      buildStaticWave();
-      return;
-    }
-
-    let rafId = 0;
-    const W = 1440;
-    const STEPS = 60;
-    const BASE_Y = 9;
-
-    const sampleWaveY = (svgX: number, amp: number, ph: number, hoverSvgX: number | null, hoverStr: number) => {
-      let y =
-        BASE_Y +
-        Math.sin((svgX / W) * Math.PI * 6 + ph) * amp +
-        Math.sin((svgX / W) * Math.PI * 10 - ph * 1.35) * (amp * 0.38);
-      if (hoverSvgX !== null && hoverStr > 0.01) {
-        const dist = (svgX - hoverSvgX) / 86;
-        y += Math.exp(-dist * dist) * 8.5 * hoverStr;
-      }
-      return y;
-    };
-
-    const tick = () => {
-      // Skip SVG path work while hidden on Hero
-      if (!visibleRef.current) {
-        rafId = requestAnimationFrame(tick);
-        return;
-      }
-
-      // Decay velocity smoothly toward calm sea
-      velocityRef.current *= 0.91;
-      const targetHoverStr = hoverXRef.current !== null ? 1 : 0;
-      hoverStrengthRef.current += (targetHoverStr - hoverStrengthRef.current) * 0.14;
-
-      const amp = 2.6 + Math.min(7.5, velocityRef.current * 0.45);
-      const speed = 0.022 + Math.min(0.085, velocityRef.current * 0.004);
-      phaseRef.current += speed;
-
-      const vw = window.innerWidth || 1440;
-      const hoverSvgX = hoverXRef.current !== null ? (hoverXRef.current / vw) * W : null;
-
-      let d = `M0,0 L${W},0 `;
-      for (let i = STEPS; i >= 0; i--) {
-        const x = (i / STEPS) * W;
-        const y = sampleWaveY(x, amp, phaseRef.current, hoverSvgX, hoverStrengthRef.current);
-        d += `L${x.toFixed(1)},${y.toFixed(2)} `;
-      }
-      d += "Z";
-      pathEl.setAttribute("d", d);
-
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [prefersReducedMotion]);
-
-  const handleLinkEnter = (id: NavId) => {
-    setHoveredLink(id);
-    const cx = measureLinkCenterX(id);
-    if (cx !== null) hoverXRef.current = cx;
-  };
-
-  const handleLinkLeave = () => {
-    setHoveredLink(null);
-    hoverXRef.current = null;
-  };
+  }, [subscribeScroll, prefersReducedMotion]);
 
   const handleNavClick = (id: NavId) => {
     setMobileMenuOpen(false);
-    setHoveredLink(null);
-    hoverXRef.current = null;
     scrollTo(`#${id}`, { offset: 0 });
   };
 
+  const highlightTarget = hoveredId ?? activeId;
+  const isDark = theme === "dark";
+
   return (
-    <>
-      {/* Full-width solid #E3593C Horizon Band — constant 64px height, no white dot */}
-      <div
-        ref={bandWrapRef}
-        data-visible="false"
-        className="pointer-events-none fixed inset-x-0 top-0 z-40 -translate-y-[125%] transition-transform duration-500 ease-[cubic-bezier(0.19,1,0.22,1)] data-[visible=true]:pointer-events-auto data-[visible=true]:translate-y-0"
+    <div
+      data-nav-theme={theme}
+      className="pointer-events-none fixed inset-x-0 top-[18px] z-40 px-4 transition-[opacity,transform] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] md:px-6 lg:px-7"
+    >
+      {/* ===================== DESKTOP: THREE GLASS PEBBLES -> ONE SLIM CAPSULE ===================== */}
+      <motion.div
+        initial={false}
+        animate={
+          visible
+            ? { opacity: 1, y: 0 }
+            : { opacity: 0, y: -18 }
+        }
+        transition={prefersReducedMotion ? { duration: 0.15 } : SMOOTH_SPRING}
+        className="mx-auto hidden max-w-[1480px] justify-center md:flex"
       >
-        <header className="relative h-[64px] w-full bg-[#E3593C] text-[#FFFFFF]">
-          <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between px-5 md:px-7 lg:px-10">
-            {/* Reserved left slot for the traveling Hero flower + wordmark (unchanged fly-to-top-left!) */}
-            <button
-              type="button"
-              onClick={() => scrollTo(0)}
-              aria-label="Nayak's Sujay — Back to top"
-              className="h-11 w-40 shrink-0 cursor-pointer bg-transparent focus-visible:rounded-full md:w-48"
-            />
-
-            {/* Desktop Center Links: About, Numbers, Rooms, Reviews */}
-            <nav
-              ref={navRef}
-              aria-label="Primary navigation"
-              className="hidden items-center gap-8 md:flex lg:gap-10"
-            >
-              {NAV_LINKS.map((link) => {
-                const isHovered = hoveredLink === link.id;
-                return (
-                  <div
-                    key={link.id}
-                    className="relative"
-                    onMouseEnter={() => handleLinkEnter(link.id)}
-                    onMouseLeave={handleLinkLeave}
-                  >
-                    <button
-                      ref={(el) => {
-                        linkRefs.current[link.id] = el;
-                      }}
-                      type="button"
-                      onFocus={() => handleLinkEnter(link.id)}
-                      onBlur={handleLinkLeave}
-                      onClick={() => handleNavClick(link.id)}
-                      className="cursor-pointer py-2 font-sans text-[12px] font-medium tracking-[0.2em] text-[#FFFFFF] uppercase transition-transform duration-300 ease-[cubic-bezier(0.19,1,0.22,1)] hover:-translate-y-1 focus-visible:outline-[#FFFFFF]"
-                    >
-                      {link.label}
-                    </button>
-
-                    {/* Small image preview drops down on hover (transform + opacity only) */}
-                    <AnimatePresence>
-                      {isHovered ? (
-                        <motion.div
-                          key={`${link.id}-preview`}
-                          initial={{ opacity: 0, y: -8, scale: 0.94 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                          transition={{ duration: 0.22, ease: [0.19, 1, 0.22, 1] }}
-                          className="pointer-events-none absolute top-[calc(100%+26px)] left-1/2 z-50 w-40 -translate-x-1/2 overflow-hidden rounded-tr-[20px] rounded-bl-[20px] border border-[#0E0E0E]/12 bg-[#0E0E0E] p-1.5 shadow-[0_14px_34px_rgba(14,14,14,0.28)]"
-                        >
-                          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-tr-[14px] rounded-bl-[14px]">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={link.preview}
-                              alt=""
-                              className="h-full w-full object-cover"
-                            />
-                          </div>
-                          <p className="mt-1.5 text-center font-sans text-[9px] font-medium tracking-[0.18em] text-[#FFFFFF]/85 uppercase">
-                            {link.caption}
-                          </p>
-                        </motion.div>
-                      ) : null}
-                    </AnimatePresence>
-                  </div>
-                );
-              })}
-            </nav>
-
-            {/* Desktop Right: Phone hover -> "Call us" + ringing icon, White Book Now with black rising tide */}
-            <div className="hidden items-center gap-5 md:flex">
-              <a
-                href={SITE_CONFIG.contact.phoneHref}
-                aria-label={`Call us at ${SITE_CONFIG.contact.phoneDisplay}`}
-                className="group/phone relative flex h-9 items-center gap-2 overflow-hidden rounded-full px-3 font-sans text-[11px] font-medium tracking-[0.14em] text-[#FFFFFF] uppercase transition-colors hover:bg-[#FFFFFF]/12"
-              >
-                <PhoneCall
-                  className="animate-phone-ring h-3.5 w-3.5 shrink-0"
-                  strokeWidth={2}
-                />
-                <span className="relative block h-[1.3em] w-[124px] overflow-hidden leading-[1.3]">
-                  <span className="flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover/phone:-translate-y-1/2">
-                    <span className="block whitespace-nowrap">
-                      {SITE_CONFIG.contact.phoneDisplay}
-                    </span>
-                    <span className="block whitespace-nowrap font-semibold">
-                      Call us
-                    </span>
-                  </span>
-                </span>
-              </a>
-
-              {/* White pill with orange text -> Black rising tide fill on hover */}
-              <button
-                type="button"
-                onClick={onOpenDetailsPrompt}
-                className="group/book relative inline-flex h-10 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-[#FFFFFF] px-6 font-sans text-[11px] font-semibold tracking-[0.2em] text-[#E3593C] uppercase transition-transform active:scale-[0.96] focus-visible:outline-[#FFFFFF]"
-              >
-                {/* Black tide rising from bottom */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-[-10%] bottom-0 h-[135%] translate-y-[102%] rounded-t-[45%] bg-[#0E0E0E] transition-transform duration-500 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover/book:translate-y-0"
-                />
-                <span className="relative z-10 transition-colors duration-300 group-hover/book:text-[#FFFFFF]">
-                  Book Now
-                </span>
-              </button>
-            </div>
-
-            {/* Mobile Right: compact Book pill + Menu button */}
-            <div className="flex items-center gap-2.5 md:hidden">
-              <button
-                type="button"
-                onClick={onOpenDetailsPrompt}
-                className="group/mbook relative inline-flex h-9 items-center justify-center overflow-hidden rounded-full bg-[#FFFFFF] px-4 font-sans text-[10px] font-semibold tracking-[0.18em] text-[#E3593C] uppercase active:scale-[0.96]"
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 translate-y-full rounded-t-[45%] bg-[#0E0E0E] transition-transform duration-300 group-hover/mbook:translate-y-0"
-                />
-                <span className="relative z-10 group-hover/mbook:text-[#FFFFFF]">
-                  Book
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label="Open navigation menu"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#FFFFFF]/35 text-[#FFFFFF]"
-              >
-                <Menu className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        </header>
-
-        {/* Gentle animated sea wave bottom edge (no white sun dot) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none relative -mt-px h-[20px] w-full overflow-visible"
+        <motion.div
+          ref={rowRef}
+          layout
+          transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
+          className={`relative flex items-center rounded-full transition-[height,padding,background-color,border-color,box-shadow,color] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            merged
+              ? "glass-pebble pointer-events-auto h-[48px] w-fit justify-center gap-1 px-1.5"
+              : "h-[56px] w-full justify-between"
+          } ${isDark ? "text-[#FAF6F1]" : "text-[#14110F]"}`}
         >
-          <svg
-            viewBox="0 0 1440 24"
-            preserveAspectRatio="none"
-            className="block h-full w-full"
+          {/* PEBBLE 1 — Left: Just the flower, 28px muted charcoal/ivory matching link text */}
+          <motion.button
+            layout="position"
+            type="button"
+            data-pebble-slot
+            onClick={() => scrollTo(0)}
+            aria-label="Nayak's Sujay — Back to top"
+            transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
+            className={`pointer-events-auto relative z-10 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-[width,height,background-color,border-color,box-shadow,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-[#E3593C] ${
+              merged
+                ? "glass-pebble-transparent h-[40px] w-[40px] text-inherit"
+                : "glass-pebble h-[56px] w-[56px]"
+            } ${
+              isDark
+                ? "text-[#FAF6F1]/72 hover:text-[#FAF6F1]"
+                : "text-[#14110F]/68 hover:text-[#14110F]"
+            }`}
           >
-            <path
-              ref={wavePathRef}
-              fill="#E3593C"
-              d="M0,0 L1440,0 L1440,10 Q1260,18 1080,10 T720,10 T360,10 T0,10 Z"
-            />
-          </svg>
-        </div>
-      </div>
-
-      {/* Mobile full-screen orange tide menu */}
-      <AnimatePresence>
-        {mobileMenuOpen ? (
-          <motion.div
-            key="horizon-mobile-menu"
-            initial={prefersReducedMotion ? { opacity: 0 } : { y: "100%" }}
-            animate={prefersReducedMotion ? { opacity: 1 } : { y: "0%" }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { y: "100%" }}
-            transition={{ duration: 0.55, ease: [0.19, 1, 0.22, 1] }}
-            className="fixed inset-0 z-[180] flex flex-col justify-between bg-[#E3593C] px-6 pt-6 pb-10 text-[#FFFFFF] md:hidden"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Mobile navigation menu"
-          >
-            {/* Wave crest at top of rising tide */}
-            <svg
-              viewBox="0 0 720 36"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 -top-[34px] h-[36px] w-full"
+            <span
+              data-pebble-logo
+              className={`flex items-center justify-center ${
+                logoShown ? "opacity-100" : "opacity-0"
+              }`}
             >
-              <path
-                fill="#E3593C"
-                d="M0,36 L0,22 Q180,-4 360,20 T720,18 L720,36 Z"
-              />
-            </svg>
+              <SujayFlower size={28} color="currentColor" className="h-[28px] w-[28px] shrink-0" />
+            </span>
+          </motion.button>
 
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <SujayFlower size={28} color="#FFFFFF" />
-                <span className="font-serif text-xl tracking-[0.04em]">
-                  Nayak&apos;s Sujay
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="Close navigation menu"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#FFFFFF]/40 text-[#FFFFFF]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <nav className="flex flex-col gap-3">
-              {NAV_LINKS.map((link, idx) => (
-                <motion.button
+          {/* PEBBLE 2 — Center: Navigation links with sliding glass highlight */}
+          <motion.nav
+            layout="position"
+            aria-label="Primary navigation"
+            onMouseLeave={() => setHoveredId(null)}
+            transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
+            className={`pointer-events-auto relative z-10 flex shrink-0 items-center gap-0.5 rounded-full transition-[height,padding,background-color,border-color,box-shadow,color] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              merged
+                ? "glass-pebble-transparent h-[40px] px-1"
+                : "glass-pebble h-[56px] px-2"
+            } ${isDark ? "text-[#FAF6F1]" : "text-[#14110F]"}`}
+          >
+            {NAV_LINKS.map((link) => {
+              const isHighlighted = highlightTarget === link.id;
+              return (
+                <button
                   key={link.id}
                   type="button"
-                  initial={{ opacity: 0, y: 24 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    delay: 0.14 + idx * 0.06,
-                    duration: 0.4,
-                    ease: [0.19, 1, 0.22, 1],
-                  }}
+                  onMouseEnter={() => setHoveredId(link.id)}
+                  onFocus={() => setHoveredId(link.id)}
+                  onBlur={() => setHoveredId(null)}
                   onClick={() => handleNavClick(link.id)}
-                  className="flex items-baseline justify-between border-b border-[#FFFFFF]/25 py-3 text-left font-serif text-5xl font-light text-[#FFFFFF]"
+                  aria-current={activeId === link.id ? "true" : undefined}
+                  className={`relative shrink-0 whitespace-nowrap cursor-pointer rounded-full px-3.5 py-2 font-sans text-[12px] font-medium tracking-[0.06em] transition-colors duration-300 focus-visible:outline-[#E3593C] lg:px-4 ${
+                    isHighlighted
+                      ? isDark
+                        ? "text-[#FAF6F1]"
+                        : "text-[#14110F]"
+                      : isDark
+                        ? "text-[#FAF6F1]/72 hover:text-[#FAF6F1]"
+                        : "text-[#14110F]/68 hover:text-[#14110F]"
+                  }`}
                 >
-                  <span>{link.label}</span>
-                  <span className="font-sans text-[11px] tracking-[0.2em] opacity-75">
-                    0{idx + 1}
-                  </span>
-                </motion.button>
-              ))}
-            </nav>
+                  {isHighlighted ? (
+                    <motion.span
+                      layoutId="pebble-active-pill"
+                      transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
+                      aria-hidden="true"
+                      className={`absolute inset-0 -z-10 rounded-full transition-colors duration-300 ${
+                        isDark ? "bg-[#FFFFFF]/14" : "bg-[#14110F]/[0.08]"
+                      }`}
+                    />
+                  ) : null}
+                  {link.label}
+                </button>
+              );
+            })}
+          </motion.nav>
 
-            <div className="space-y-4">
-              <a
-                href={SITE_CONFIG.contact.phoneHref}
-                className="flex items-center gap-2.5 font-sans text-sm tracking-[0.14em] text-[#FFFFFF]"
-              >
-                <PhoneCall className="h-4 w-4" />
-                {SITE_CONFIG.contact.phoneDisplay}
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenDetailsPrompt?.();
-                }}
-                className="flex h-12 w-full items-center justify-center rounded-full bg-[#FFFFFF] font-sans text-xs font-semibold tracking-[0.22em] text-[#E3593C] uppercase"
-              >
-                Book Now
-              </button>
-            </div>
+          {/* PEBBLE 3 — Right: Phone icon + solid orange Book Now (magnetic hover) */}
+          <motion.div
+            layout="position"
+            transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
+            className={`pointer-events-auto relative z-10 flex shrink-0 items-center gap-1.5 rounded-full transition-[height,padding,background-color,border-color,box-shadow,color] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              merged
+                ? "glass-pebble-transparent h-[40px] pl-1 pr-0.5"
+                : "glass-pebble h-[56px] pl-2 pr-2"
+            } ${isDark ? "text-[#FAF6F1]" : "text-[#14110F]"}`}
+          >
+            <a
+              href={SITE_CONFIG.contact.phoneHref}
+              aria-label={`Call ${SITE_CONFIG.contact.phoneDisplay}`}
+              title={`Call ${SITE_CONFIG.contact.phoneDisplay}`}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors duration-300 focus-visible:outline-[#E3593C] ${
+                isDark ? "hover:bg-[#FFFFFF]/14" : "hover:bg-[#14110F]/[0.08]"
+              }`}
+            >
+              <Phone className="h-[15px] w-[15px]" strokeWidth={1.8} />
+            </a>
+
+            <motion.button
+              type="button"
+              onClick={onOpenDetailsPrompt}
+              onPointerMove={onBookMove}
+              onPointerLeave={onBookLeave}
+              style={{ x: springX, y: springY }}
+              whileTap={{ scale: 0.96 }}
+              className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#E3593C] px-5 font-sans text-[11px] font-semibold tracking-[0.16em] text-[#FFFFFF] uppercase whitespace-nowrap transition-[height,opacity] duration-300 hover:opacity-92 focus-visible:outline-[#E3593C] ${
+                merged ? "h-9" : "h-10"
+              }`}
+            >
+              Book Now
+            </motion.button>
           </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </>
+        </motion.div>
+      </motion.div>
+
+      {/* ===================== MOBILE: TWO PEBBLES (MENU EXPANDS INTO GLASS PANEL) ===================== */}
+      <motion.div
+        initial={false}
+        animate={
+          visible
+            ? { opacity: 1, y: 0 }
+            : { opacity: 0, y: -16 }
+        }
+        transition={prefersReducedMotion ? { duration: 0.15 } : SMOOTH_SPRING}
+        className="flex items-start justify-between gap-3 md:hidden"
+      >
+        {/* Mobile Left Pebble — Just the flower, 26px muted tone matching nav text */}
+        <button
+          type="button"
+          data-pebble-slot-mobile
+          onClick={() => {
+            setMobileMenuOpen(false);
+            scrollTo(0);
+          }}
+          aria-label="Nayak's Sujay — Back to top"
+          className={`glass-pebble pointer-events-auto flex h-[52px] w-[52px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-[background-color,border-color,color,box-shadow] duration-300 ${
+            isDark ? "text-[#FAF6F1]/72" : "text-[#14110F]/68"
+          }`}
+        >
+          <span
+            className={`flex items-center justify-center ${
+              logoShown ? "opacity-100" : "opacity-0"
+            }`}
+          >
+            <SujayFlower size={26} color="currentColor" className="h-[26px] w-[26px] shrink-0" />
+          </span>
+        </button>
+
+        {/* Mobile Right Pebble — Expands smoothly into a translucent glass panel */}
+        <AnimatePresence mode="wait" initial={false}>
+          {!mobileMenuOpen ? (
+            <motion.button
+              key="mobile-menu-trigger"
+              layoutId="mobile-menu-pebble"
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
+              className="glass-pebble pointer-events-auto flex h-[52px] shrink-0 cursor-pointer items-center gap-2 rounded-full px-5 font-sans text-[11px] font-medium tracking-[0.16em] uppercase"
+            >
+              <Menu className="h-4 w-4" strokeWidth={1.8} />
+              <span>Menu</span>
+            </motion.button>
+          ) : (
+            <motion.div
+              key="mobile-menu-panel"
+              layoutId="mobile-menu-pebble"
+              initial={{ opacity: 0.85 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.2, ease: NO_BOUNCE_EASE } }}
+              transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Mobile navigation"
+              className="glass-pebble pointer-events-auto fixed inset-x-4 top-[18px] z-50 flex max-h-[calc(100svh-36px)] flex-col gap-5 overflow-y-auto overscroll-contain rounded-[28px] p-5"
+            >
+              <div className="flex items-center justify-between">
+                <SujayFlower size={36} color="currentColor" />
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
+                  className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                    isDark ? "bg-[#FFFFFF]/12 text-[#FAF6F1]" : "bg-[#14110F]/[0.08] text-[#14110F]"
+                  }`}
+                >
+                  <X className="h-4 w-4" strokeWidth={1.8} />
+                </button>
+              </div>
+
+              <nav className="flex flex-col">
+                {NAV_LINKS.map((link, idx) => {
+                  const isCurrent = activeId === link.id;
+                  return (
+                    <motion.button
+                      key={link.id}
+                      type="button"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        delay: 0.06 + idx * 0.035,
+                        duration: 0.3,
+                        ease: NO_BOUNCE_EASE,
+                      }}
+                      onClick={() => handleNavClick(link.id)}
+                      className={`flex items-center justify-between rounded-xl px-3 py-3 text-left font-serif text-3xl font-light transition-colors ${
+                        isCurrent
+                          ? isDark
+                            ? "bg-[#FFFFFF]/12 text-[#FAF6F1]"
+                            : "bg-[#14110F]/[0.07] text-[#14110F]"
+                          : ""
+                      }`}
+                    >
+                      <span>{link.label}</span>
+                      <span className="font-sans text-[10px] tracking-[0.2em] opacity-50">
+                        0{idx + 1}
+                      </span>
+                    </motion.button>
+                  );
+                })}
+              </nav>
+
+              <div className="flex items-center gap-3 pt-1">
+                <a
+                  href={SITE_CONFIG.contact.phoneHref}
+                  aria-label={`Call ${SITE_CONFIG.contact.phoneDisplay}`}
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors ${
+                    isDark ? "bg-[#FFFFFF]/12 text-[#FAF6F1]" : "bg-[#14110F]/[0.08] text-[#14110F]"
+                  }`}
+                >
+                  <Phone className="h-4 w-4" strokeWidth={1.8} />
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenDetailsPrompt?.();
+                  }}
+                  className="flex h-11 flex-1 cursor-pointer items-center justify-center rounded-full bg-[#E3593C] font-sans text-[11px] font-semibold tracking-[0.18em] text-[#FFFFFF] uppercase"
+                >
+                  Book Now
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+    </div>
   );
 }

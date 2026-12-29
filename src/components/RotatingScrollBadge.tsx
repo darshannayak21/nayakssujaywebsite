@@ -4,30 +4,69 @@ import React, { useEffect, useRef } from "react";
 import { SujayFlower } from "./SujayFlower";
 import { useSmoothScroll } from "./SmoothScrollProvider";
 
+export const CORNER_FLOWER_NATIVE = 440;
+export const CORNER_FLOWER_SMALL = 52;
+
 /**
- * Bare 52px spinning Sujay flower in bottom-right corner (no white circle, border, or shadow).
- * - Progressively fills petals 1..8 and dots 1..8 as you scroll (0% -> 100%).
- * - Orange (#E3593C) on light sections, white (#FFFFFF) on dark or orange sections.
- * - ZERO React state updates on scroll.
+ * Compute exact fixed top/left-origin transform that parks the native 440px SVG flower
+ * as a crisp 52px corner badge (32px desktop / 24px mobile from bottom-right edges).
+ * Keeping the native CSS layout box at 440x440 ensures Chrome rasterizes full vector
+ * crispness so growing it into The Homecoming lockup is RAZOR-SHARP (zero bitmap blur!).
+ */
+export function getCornerFlowerRest() {
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 900;
+  const offset = vw >= 768 ? 32 : 24;
+  return {
+    x: vw - offset - CORNER_FLOWER_SMALL / 2 - CORNER_FLOWER_NATIVE / 2,
+    y: vh - offset - CORNER_FLOWER_SMALL / 2 - CORNER_FLOWER_NATIVE / 2,
+    scale: CORNER_FLOWER_SMALL / CORNER_FLOWER_NATIVE,
+  };
+}
+
+/**
+ * Single persistent Sujay flower DOM element shared across the entire site:
+ * - Corner mode: 52px bare flower spinning with scroll and filling petals 1..8 from #about.
+ * - Homecoming mode (`document.body.dataset.homecoming === "true"`):
+ *   lifted off cleanly by HomecomingSection to exact lockup size (~427px) at full vector sharpness.
+ *   Never duplicated, ZERO React state updates on scroll.
  */
 export function RotatingScrollBadge() {
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const rotorRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const { scrollTo, subscribeScroll, prefersReducedMotion } = useSmoothScroll();
+
+  // Keep resting corner placement accurate on mount & resize (outside Homecoming)
+  useEffect(() => {
+    const placeRest = () => {
+      if (document.body.dataset.homecoming === "true") return;
+      const btn = buttonRef.current;
+      if (!btn) return;
+      const r = getCornerFlowerRest();
+      btn.style.transform = `translate3d(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px, 0) scale(${r.scale.toFixed(5)})`;
+    };
+    placeRest();
+    window.addEventListener("resize", placeRest);
+    return () => window.removeEventListener("resize", placeRest);
+  }, []);
 
   useEffect(() => {
     let lastKey = "";
 
     return subscribeScroll((y, ratio) => {
+      if (document.body.dataset.homecoming === "true") return;
+
       const rotor = rotorRef.current;
       const svg = svgRef.current;
       if (!rotor || !svg) return;
 
+      const angle = prefersReducedMotion ? 0 : ratio * 540;
+      rotor.dataset.angle = angle.toFixed(2);
       if (!prefersReducedMotion) {
-        rotor.style.transform = `rotate(${(ratio * 540).toFixed(2)}deg)`;
+        rotor.style.transform = `rotate(${angle.toFixed(2)}deg)`;
       }
 
-      // Sample section at bottom-right corner
       const sampleY = window.innerHeight - 48;
       const aboutEl = document.getElementById("about");
       const isInside = (id: string) => {
@@ -38,7 +77,7 @@ export function RotatingScrollBadge() {
       };
 
       let tone: "light" | "dark" = "dark";
-      if (isInside("about")) {
+      if (isInside("about") || isInside("amenities")) {
         tone = "light";
       } else if (isInside("reviews")) {
         const whiteLayer = document.querySelector<HTMLElement>("[data-reviews-white]");
@@ -48,7 +87,6 @@ export function RotatingScrollBadge() {
         tone = "dark";
       }
 
-      // Start filling petals strictly from the top of the About section (0% at #about top -> 100% at page bottom)
       const maxScroll = Math.max(
         1,
         document.documentElement.scrollHeight - window.innerHeight
@@ -84,25 +122,42 @@ export function RotatingScrollBadge() {
 
   return (
     <button
+      ref={buttonRef}
       type="button"
-      onClick={() => scrollTo(0)}
+      data-corner-flower
+      onClick={() => {
+        if (document.body.dataset.homecoming === "true") return;
+        scrollTo(0);
+      }}
       aria-label="Scroll to top"
       data-cursor="TOP"
-      className="rotating-scroll-badge fixed right-6 bottom-6 z-40 flex h-[52px] w-[52px] items-center justify-center bg-transparent transition-transform duration-200 hover:scale-110 focus-visible:rounded-full focus-visible:outline-[#E3593C] md:right-8 md:bottom-8"
+      style={{
+        width: `${CORNER_FLOWER_NATIVE}px`,
+        height: `${CORNER_FLOWER_NATIVE}px`,
+        transform: `translate3d(calc(100vw - 278px), calc(100vh - 278px), 0) scale(${(
+          CORNER_FLOWER_SMALL / CORNER_FLOWER_NATIVE
+        ).toFixed(5)})`,
+      }}
+      className="rotating-scroll-badge fixed top-0 left-0 z-[60] flex origin-center items-center justify-center bg-transparent focus-visible:rounded-full focus-visible:outline-[#E3593C] will-change-transform"
     >
-      <div
-        ref={rotorRef}
-        className="flex items-center justify-center will-change-transform"
-      >
-        <SujayFlower
-          svgRef={svgRef}
-          size={52}
-          filledCount={0}
-          filledColor="#FFFFFF"
-          unfilledColor="rgba(255, 255, 255, 0.22)"
-          centerColor="#FFFFFF"
-          title="Scroll progress"
-        />
+      <div className="flex h-full w-full items-center justify-center transition-transform duration-200 hover:scale-110">
+        <div
+          ref={rotorRef}
+          data-corner-flower-rotor
+          data-angle="0"
+          className="flex h-full w-full items-center justify-center will-change-transform"
+        >
+          <SujayFlower
+            svgRef={svgRef}
+            size={CORNER_FLOWER_NATIVE}
+            filledCount={0}
+            filledColor="#FFFFFF"
+            unfilledColor="rgba(255, 255, 255, 0.22)"
+            centerColor="#FFFFFF"
+            className="h-full w-full"
+            title="Scroll progress"
+          />
+        </div>
       </div>
     </button>
   );

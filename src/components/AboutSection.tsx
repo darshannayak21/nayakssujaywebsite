@@ -1,18 +1,14 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import Image from "next/image";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
 import { useGSAP } from "@gsap/react";
-import { AnimatePresence, motion } from "framer-motion";
-import { X, ArrowUpRight } from "lucide-react";
-import { PetalDivider } from "./PetalDivider";
 import { SujayFlower } from "./SujayFlower";
 import { MagneticButton } from "./MagneticButton";
 import { useSmoothScroll } from "./SmoothScrollProvider";
-import { SITE_CONFIG, type EditorialImage } from "@/data/siteConfig";
+import { SITE_CONFIG } from "@/data/siteConfig";
 
 gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
 
@@ -20,290 +16,447 @@ interface AboutSectionProps {
   onOpenDetailsPrompt?: () => void;
 }
 
-const FRAME_RADIUS_MAP: Record<EditorialImage["frame"], string> = {
-  "tall-rect": "rounded-none",
-  "petal-tr-bl": "rounded-tl-none rounded-tr-[42%] rounded-br-none rounded-bl-[42%]",
-  "petal-tl-br": "rounded-tl-[42%] rounded-tr-none rounded-br-[42%] rounded-bl-none",
-};
+const ABOUT_VIDEOS = [
+  {
+    id: "temple",
+    src: "/hero-temple.mp4",
+    poster: "/hero-temple.jpg",
+    label: "Murdeshwar Temple & Coast",
+  },
+  {
+    id: "arrival",
+    src: "/hero-arrival.mp4",
+    poster: "/hero-arrival.jpg",
+    label: "Arrival at Nayak's Sujay",
+  },
+] as const;
 
-interface MechanicalNumber {
-  id: string;
-  digits: number[];
+interface RollingStatProps {
+  value: number;
   suffix?: string;
   label: string;
-  sublabel: string;
 }
 
-const ABOUT_NUMBERS: MechanicalNumber[] = [
-  { id: "rooms", digits: [2, 6], label: "Rooms", sublabel: "Quiet coastal stays" },
-  { id: "opened", digits: [2, 0, 2, 6], label: "Opened", sublabel: "Nayak Plaza, Murdeshwar" },
-  { id: "statue", digits: [1, 2, 3], suffix: "ft", label: "Shiva statue nearby", sublabel: "Sacred temple landmark" },
-  { id: "types", digits: [4], label: "Room types", sublabel: "Double, Deluxe, Four Bed & Suite" },
-];
-
-const CLEAN_CAPTIONS = [
-  { numeral: "I", label: "Coastal Architecture", caption: "Warm lime plaster and dark teak opening toward the Arabian Sea breeze." },
-  { numeral: "II", label: "Sea & Sunset", caption: "Minutes from Murdeshwar's calm evening shoreline and horizon light." },
-  { numeral: "III", label: "Divine Comfort", caption: "Unhurried temple-town stillness shaped with quiet warmth." },
-];
+function RollingStat({ value, suffix, label }: RollingStatProps) {
+  return (
+    <div data-stat-item className="flex flex-col gap-2">
+      <div className="flex items-baseline gap-1.5 font-serif text-[clamp(3.1rem,4.8vw,4.5rem)] font-light leading-none tracking-[-0.03em] text-[#E3593C] tabular-nums">
+        <span data-roll-value={value}>{value}</span>
+        {suffix ? (
+          <span className="font-serif text-[0.44em] font-light italic text-[#E3593C]">
+            {suffix}
+          </span>
+        ) : null}
+      </div>
+      <span
+        aria-hidden="true"
+        data-stat-line
+        className="block h-px w-12 bg-[#14110F]/18 will-change-transform"
+      />
+      <span className="font-sans text-[11px] font-medium tracking-[0.2em] text-[#14110F]/62 uppercase">
+        {label}
+      </span>
+    </div>
+  );
+}
 
 /**
- * Approved About layout & 12-column editorial grid preserved.
- * Now integrates the mechanical-counter Numbers strip (`26`, `2026`, `123 ft`, `4`):
- * digits roll on scroll, fill cleanly from outline to #E3593C via opacity, with a thin line drawing underneath.
+ * ABOUT:
+ * 1. Pinned split-parting intro stage (scrubbed, fully reversible):
+ *    - Entrance: smaller elegant manifesto slides in from LEFT; transparent hotel PNG slides in from RIGHT.
+ *    - Hold & Read: SplitText word-by-word opacity fill (0.16 -> 1) across the left manifesto.
+ *    - Exit: text glides outward LEFT, hotel PNG glides outward RIGHT, opening a clean center gap.
+ *    - Transition: "A Window to Murdeshwar" emerges gracefully from the center gap.
+ * 2. Two-column "A Window to Murdeshwar" dual-video sticky petal window + 3 quiet chapters.
  */
 export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
+  const introPinRef = useRef<HTMLDivElement>(null);
+  const leftStageRef = useRef<HTMLDivElement>(null);
+  const rightStageRef = useRef<HTMLDivElement>(null);
+  const centerRevealRef = useRef<HTMLDivElement>(null);
   const manifestoRef = useRef<HTMLHeadingElement>(null);
-  const numbersGridRef = useRef<HTMLDivElement>(null);
-  const [selectedImage, setSelectedImage] = useState<(EditorialImage & { cleanLabel: string; cleanCaption: string }) | null>(null);
-  const { prefersReducedMotion, lenis } = useSmoothScroll();
+
+  const windowAreaRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const videoScaleRef = useRef<HTMLDivElement>(null);
+  const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
+  const inViewRef = useRef(false);
+  const switchingRef = useRef(false);
+  const pauseTimerRef = useRef<number | null>(null);
+
+  const [activeClip, setActiveClip] = useState(0);
+  const { prefersReducedMotion } = useSmoothScroll();
 
   useEffect(() => {
-    if (!selectedImage) return;
-    lenis?.stop();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelectedImage(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
     return () => {
-      lenis?.start();
-      window.removeEventListener("keydown", onKeyDown);
+      if (pauseTimerRef.current !== null) {
+        window.clearTimeout(pauseTimerRef.current);
+      }
     };
-  }, [selectedImage, lenis]);
+  }, []);
+
+  // Synchronize playback across the two stacked videos (pauses both when off-screen)
+  useEffect(() => {
+    const area = windowAreaRef.current;
+    if (!area) return;
+
+    const syncPlayback = (visible: boolean) => {
+      inViewRef.current = visible;
+      videoRefs.current.forEach((vid, idx) => {
+        if (!vid) return;
+        if (prefersReducedMotion || !visible) {
+          vid.pause();
+        } else if (idx === activeClip) {
+          vid.play().catch(() => {});
+        }
+      });
+    };
+
+    const io = new IntersectionObserver(
+      (entries) => syncPlayback(entries[0]?.isIntersecting ?? false),
+      { threshold: 0.08 }
+    );
+    io.observe(area);
+    return () => io.disconnect();
+  }, [activeClip, prefersReducedMotion]);
+
+  const performCrossfade = useCallback(
+    (fromIdx: number, toIdx: number) => {
+      if (toIdx === fromIdx || prefersReducedMotion) return;
+      const nextVid = videoRefs.current[toIdx];
+      if (!nextVid) return;
+
+      switchingRef.current = true;
+      nextVid.currentTime = 0;
+      if (inViewRef.current) {
+        nextVid.play().catch(() => {});
+      }
+      setActiveClip(toIdx);
+
+      if (pauseTimerRef.current !== null) {
+        window.clearTimeout(pauseTimerRef.current);
+      }
+      pauseTimerRef.current = window.setTimeout(() => {
+        const prevVid = videoRefs.current[fromIdx];
+        if (prevVid) {
+          prevVid.pause();
+          prevVid.currentTime = 0;
+        }
+        switchingRef.current = false;
+      }, 420);
+    },
+    [prefersReducedMotion]
+  );
+
+  const handleTimeUpdate = useCallback(
+    (idx: number) => {
+      if (idx !== activeClip || switchingRef.current || prefersReducedMotion) return;
+      const vid = videoRefs.current[idx];
+      if (!vid || !Number.isFinite(vid.duration) || vid.duration <= 0) return;
+      if (vid.duration - vid.currentTime <= 0.42) {
+        performCrossfade(idx, (idx + 1) % ABOUT_VIDEOS.length);
+      }
+    },
+    [activeClip, performCrossfade, prefersReducedMotion]
+  );
+
+  const handleClipEnded = useCallback(
+    (idx: number) => {
+      if (idx !== activeClip || switchingRef.current) return;
+      performCrossfade(idx, (idx + 1) % ABOUT_VIDEOS.length);
+    },
+    [activeClip, performCrossfade]
+  );
+
+  const switchToClip = useCallback(
+    (idx: number) => {
+      if (idx === activeClip) return;
+      performCrossfade(activeClip, idx);
+    },
+    [activeClip, performCrossfade]
+  );
 
   useGSAP(
     () => {
       const section = sectionRef.current;
+      const introPin = introPinRef.current;
+      const leftStage = leftStageRef.current;
+      const rightStage = rightStageRef.current;
+      const centerReveal = centerRevealRef.current;
+      const windowArea = windowAreaRef.current;
+      const frame = frameRef.current;
+      const videoScale = videoScaleRef.current;
       if (!section || prefersReducedMotion) return;
 
-      // 1. Opacity-only scroll-scrubbed manifesto
-      if (manifestoRef.current) {
-        const segmentSpans =
-          manifestoRef.current.querySelectorAll<HTMLElement>("[data-segment]");
-        const allWords: HTMLElement[] = [];
+      // 1. Pinned split-parting About intro sequence — DESKTOP ONLY (>= 1024px)
+      // On mobile/tablet (< 1024px), text sits cleanly on top & hotel below with no scroll-reveal text effect.
+      const mm = gsap.matchMedia();
 
-        segmentSpans.forEach((span) => {
-          const split = new SplitText(span, { type: "words" });
-          (split.words as HTMLElement[]).forEach((word) => {
-            allWords.push(word);
+      mm.add("(min-width: 1024px)", () => {
+        if (introPin && leftStage && rightStage && centerReveal && manifestoRef.current) {
+          const segmentSpans =
+            manifestoRef.current.querySelectorAll<HTMLElement>("[data-segment]");
+          const allWords: HTMLElement[] = [];
+
+          segmentSpans.forEach((span) => {
+            const split = new SplitText(span, { type: "words" });
+            (split.words as HTMLElement[]).forEach((word) => {
+              allWords.push(word);
+            });
           });
-        });
 
-        gsap.set(allWords, { opacity: 0.16 });
+          // Deterministic starting positions: left text off left, hotel cutout off right, center heading hidden
+          gsap.set(leftStage, { xPercent: -30, opacity: 0, force3D: true });
+          gsap.set(rightStage, { xPercent: 32, opacity: 0, scale: 0.96, force3D: true });
+          gsap.set(allWords, { opacity: 0.16 });
+          gsap.set(centerReveal, { opacity: 0, scale: 0.94, y: 20, force3D: true });
 
-        const tl = gsap.timeline({
-          scrollTrigger: {
-            trigger: manifestoRef.current,
-            start: "top 82%",
-            end: "bottom 42%",
-            scrub: 0.5,
-          },
-        });
-
-        allWords.forEach((word, index) => {
-          tl.to(word, { opacity: 1, ease: "none", duration: 1 }, index * 0.2);
-        });
-      }
-
-      // 2. Transform-only petal-open reveal + slower photo counter-parallax
-      const frames = section.querySelectorAll<HTMLElement>("[data-petal-frame]");
-      frames.forEach((frame, idx) => {
-        const shellEl = frame.querySelector<HTMLElement>("[data-frame-shell]");
-        const curtainEl = frame.querySelector<HTMLElement>("[data-frame-curtain]");
-        const imgEl = frame.querySelector<HTMLElement>("[data-parallax-img]");
-        const frameType = frame.getAttribute("data-frame-type");
-
-        if (shellEl) {
-          gsap.fromTo(
-            shellEl,
-            {
-              scale: frameType === "tall-rect" ? 0.94 : 0.84,
-              rotate:
-                frameType === "petal-tr-bl"
-                  ? -5
-                  : frameType === "petal-tl-br"
-                    ? 5
-                    : 0,
+          const introTl = gsap.timeline({
+            scrollTrigger: {
+              trigger: introPin,
+              start: "top top",
+              end: "+=230%",
+              pin: true,
+              scrub: 0.55,
+              anticipatePin: 1,
+              invalidateOnRefresh: true,
             },
-            {
-              scale: 1,
-              rotate: 0,
-              ease: "power2.out",
-              scrollTrigger: {
-                trigger: frame,
-                start: "top 92%",
-                end: "top 34%",
-                scrub: 0.6,
-              },
-            }
-          );
-        }
+          });
 
-        if (curtainEl) {
-          gsap.fromTo(
-            curtainEl,
-            { scaleY: 1, transformOrigin: "top center" },
-            {
-              scaleY: 0,
-              ease: "power2.out",
-              scrollTrigger: {
-                trigger: frame,
-                start: "top 90%",
-                end: "top 38%",
-                scrub: 0.6,
-              },
-            }
+          // BEAT 1 (0.00 -> 0.24): Text glides smoothly from LEFT, hotel cutout glides smoothly from RIGHT
+          introTl.to(
+            leftStage,
+            { xPercent: 0, opacity: 1, duration: 0.24, ease: "power3.out" },
+            0
           );
-        }
-
-        if (imgEl) {
-          gsap.fromTo(
-            imgEl,
-            { yPercent: -10, scale: 1.22 },
-            {
-              yPercent: 10,
-              scale: 1.18,
-              ease: "none",
-              scrollTrigger: {
-                trigger: frame,
-                start: "top bottom",
-                end: "bottom top",
-                scrub: true,
-              },
-            }
+          introTl.to(
+            rightStage,
+            { xPercent: 0, opacity: 1, scale: 1, duration: 0.24, ease: "power3.out" },
+            0
           );
-        }
 
-        if (idx > 0) {
-          gsap.matchMedia().add("(min-width: 1024px)", () => {
-            gsap.fromTo(
-              frame,
-              { y: idx === 1 ? 26 : 18 },
-              {
-                y: idx === 1 ? -26 : -18,
-                ease: "none",
-                scrollTrigger: {
-                  trigger: section,
-                  start: "top bottom",
-                  end: "bottom top",
-                  scrub: true,
-                },
-              }
+          // BEAT 2 (0.14 -> 0.50): Word-by-word elegant scroll text reveal across the left manifesto
+          const wordSpan = 0.36;
+          const wordStep = wordSpan / Math.max(1, allWords.length);
+          allWords.forEach((word, idx) => {
+            introTl.to(
+              word,
+              { opacity: 1, duration: wordStep * 2.2, ease: "none" },
+              0.14 + idx * wordStep * 0.85
             );
           });
+
+          // BEAT 3 (0.54 -> 0.78): Ultra-smooth symmetric parting exit — finishes cleanly before windowArea rises
+          introTl.to(
+            leftStage,
+            { xPercent: -78, opacity: 0, duration: 0.24, ease: "sine.inOut" },
+            0.54
+          );
+          introTl.to(
+            rightStage,
+            { xPercent: 78, opacity: 0, scale: 0.97, duration: 0.24, ease: "sine.inOut" },
+            0.54
+          );
+
+          // BEAT 4 (0.64 -> 0.85): "A Window to Murdeshwar" emerges smoothly from the center gap
+          introTl.to(
+            centerReveal,
+            { opacity: 1, scale: 1, y: 0, duration: 0.21, ease: "power3.out" },
+            0.64
+          );
         }
       });
 
-      // 3. Mechanical Counter Numbers (outline -> #E3593C fill via opacity + thin line draw)
-      if (numbersGridRef.current) {
-        const cards = numbersGridRef.current.querySelectorAll<HTMLElement>("[data-num-card]");
-        const numTl = gsap.timeline({
+      mm.add("(max-width: 1023px)", () => {
+        if (leftStage) {
+          gsap.fromTo(
+            leftStage,
+            { opacity: 0, y: 18 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.75,
+              ease: "power3.out",
+              scrollTrigger: { trigger: leftStage, start: "top 86%", once: true },
+            }
+          );
+        }
+        if (rightStage) {
+          gsap.fromTo(
+            rightStage,
+            { opacity: 0, y: 22 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.8,
+              ease: "power3.out",
+              scrollTrigger: { trigger: rightStage, start: "top 88%", once: true },
+            }
+          );
+        }
+        if (centerReveal) {
+          gsap.fromTo(
+            centerReveal,
+            { opacity: 0, y: 16 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.75,
+              ease: "power3.out",
+              scrollTrigger: { trigger: centerReveal, start: "top 88%", once: true },
+            }
+          );
+        }
+      });
+
+      // 2. Entry petal-open reveal on the sticky video window (anchored high so no empty top gap appears)
+      if (frame && windowArea) {
+        gsap.fromTo(
+          frame,
+          { scale: 0.68, borderRadius: "0px 42% 0px 42%", transformOrigin: "center 16%" },
+          {
+            scale: 1,
+            borderRadius: "0px 26% 0px 26%",
+            transformOrigin: "center 16%",
+            ease: "power2.out",
+            scrollTrigger: {
+              trigger: windowArea,
+              start: "top 95%",
+              end: "top 22%",
+              scrub: 0.6,
+            },
+          }
+        );
+      }
+
+      if (videoScale && windowArea) {
+        gsap.fromTo(
+          videoScale,
+          { scale: 1.1 },
+          {
+            scale: 1.0,
+            ease: "power2.out",
+            scrollTrigger: {
+              trigger: windowArea,
+              start: "top 95%",
+              end: "top 18%",
+              scrub: 0.6,
+            },
+          }
+        );
+      }
+
+      // 3. Each chapter reveals smoothly once as it scrolls into view
+      const chapters = section.querySelectorAll<HTMLElement>("[data-chapter]");
+      chapters.forEach((chapter) => {
+        const rule = chapter.querySelector<HTMLElement>("[data-chapter-rule]");
+        const texts = chapter.querySelectorAll<HTMLElement>("[data-chapter-text]");
+        const statLines = chapter.querySelectorAll<HTMLElement>("[data-stat-line]");
+        const rollEls = chapter.querySelectorAll<HTMLElement>("[data-roll-value]");
+
+        if (rule) {
+          gsap.set(rule, { scaleX: 0, transformOrigin: "left center" });
+        }
+        if (texts.length) {
+          gsap.set(texts, { y: 24, opacity: 0 });
+        }
+        if (statLines.length) {
+          gsap.set(statLines, { scaleX: 0, transformOrigin: "left center" });
+        }
+        rollEls.forEach((el) => {
+          el.textContent = "0";
+        });
+
+        const tl = gsap.timeline({
           scrollTrigger: {
-            trigger: numbersGridRef.current,
-            start: "top 86%",
-            end: "bottom 56%",
-            scrub: 0.7,
+            trigger: chapter,
+            start: "top 74%",
+            once: true,
           },
         });
 
-        cards.forEach((card, cardIdx) => {
-          const offset = cardIdx * 0.14;
-          const reels = card.querySelectorAll<HTMLElement>("[data-reel]");
-          const fills = card.querySelectorAll<HTMLElement>("[data-num-fill]");
-          const line = card.querySelector<HTMLElement>("[data-num-line]");
+        if (rule) {
+          tl.to(rule, { scaleX: 1, duration: 0.75, ease: "power2.out" }, 0);
+        }
+        if (texts.length) {
+          tl.to(
+            texts,
+            { y: 0, opacity: 1, duration: 0.8, stagger: 0.08, ease: "power3.out" },
+            0.08
+          );
+        }
+        if (statLines.length) {
+          tl.to(
+            statLines,
+            { scaleX: 1, duration: 0.65, stagger: 0.08, ease: "power2.out" },
+            0.22
+          );
+        }
 
-          reels.forEach((reel, rIdx) => {
-            const target = Number(reel.getAttribute("data-target") || "0");
-            const steps = target + 10;
-            numTl.fromTo(
-              reel,
-              { yPercent: 0 },
-              {
-                yPercent: -(steps / 20) * 100,
-                ease: "power2.inOut",
-                duration: 0.62,
+        rollEls.forEach((el, idx) => {
+          const target = Number(el.getAttribute("data-roll-value") || "0");
+          const proxy = { val: 0 };
+          tl.to(
+            proxy,
+            {
+              val: target,
+              duration: target > 1000 ? 1.15 : 0.9,
+              ease: "power2.out",
+              onUpdate: () => {
+                el.textContent = String(Math.round(proxy.val));
               },
-              offset + rIdx * 0.04
-            );
-          });
-
-          if (fills.length) {
-            numTl.fromTo(
-              fills,
-              { opacity: 0 },
-              { opacity: 1, ease: "power1.out", duration: 0.4 },
-              offset + 0.24
-            );
-          }
-
-          if (line) {
-            numTl.fromTo(
-              line,
-              { scaleX: 0, transformOrigin: "left center" },
-              { scaleX: 1, ease: "power2.out", duration: 0.5 },
-              offset + 0.18
-            );
-          }
+              onComplete: () => {
+                el.textContent = String(target);
+              },
+            },
+            0.2 + idx * 0.08
+          );
         });
-      }
+      });
     },
     { scope: sectionRef, dependencies: [prefersReducedMotion] }
   );
-
-  const [corridorImg, seaImg, diyaImg] = SITE_CONFIG.about.images;
-  const openClean = (img: EditorialImage, idx: number) =>
-    setSelectedImage({
-      ...img,
-      cleanLabel: CLEAN_CAPTIONS[idx].label,
-      cleanCaption: CLEAN_CAPTIONS[idx].caption,
-    });
 
   return (
     <section
       id="about"
       ref={sectionRef}
-      className="relative w-full overflow-x-clip bg-[#FFFFFF] text-[#0E0E0E]"
       aria-labelledby="about-heading"
+      className="relative w-full overflow-x-clip bg-[#FAF6F1] text-[#14110F]"
     >
-      <div aria-hidden="true" className="h-2 w-full bg-[#E3593C]" />
-
-      <div className="editorial-grid-light relative mx-auto max-w-[1600px] px-5 pt-16 pb-20 md:px-10 md:pt-24 md:pb-28 lg:px-14 lg:pt-28 lg:pb-32">
-        <PetalDivider
-          theme="light"
-          labelLeft={SITE_CONFIG.about.eyebrow}
-          labelRight={SITE_CONFIG.locationShort}
-          spinSlowly
-          className="mb-14 md:mb-20 lg:mb-24"
-        />
-
-        {/* Editorial Header + Manifesto */}
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
-          <div className="lg:col-span-3">
-            <div className="flex items-start gap-3">
-              <SujayFlower size={22} color="#E3593C" className="mt-0.5 shrink-0" />
-              <div>
-                <p className="font-sans text-[11px] font-semibold tracking-[0.22em] text-[#0E0E0E] uppercase">
-                  {SITE_CONFIG.about.kicker}
-                </p>
-                <p className="mt-2 font-sans text-xs leading-relaxed text-[#0E0E0E]/60">
-                  {SITE_CONFIG.contact.addressLine1}
-                </p>
-              </div>
+      {/* ===================== PART 1: STACKED ON MOBILE / PINNED SPLIT-PARTING ON DESKTOP ===================== */}
+      <div
+        ref={introPinRef}
+        className={`relative z-0 w-full overflow-hidden bg-[#FAF6F1] ${
+          prefersReducedMotion
+            ? "py-24"
+            : "flex flex-col pt-24 pb-8 lg:min-h-[100svh] lg:flex-row lg:items-center lg:justify-center lg:py-0"
+        }`}
+      >
+        <div className="relative mx-auto flex w-full max-w-[1440px] flex-col items-center justify-between gap-8 px-6 pt-2 pb-4 md:px-10 lg:flex-row lg:items-center lg:gap-16 lg:px-14 lg:pt-[96px] lg:pb-12 xl:gap-24">
+          {/* TOP (mobile) / LEFT (desktop): Manifesto text */}
+          <div
+            ref={leftStageRef}
+            className="w-full max-w-[540px] text-left will-change-[transform,opacity] lg:w-[44%] lg:max-w-[500px]"
+          >
+            <div className="mb-4 flex items-center gap-3 md:mb-6">
+              <SujayFlower size={20} color="#E3593C" className="shrink-0" />
+              <p className="font-sans text-[10.5px] font-semibold tracking-[0.24em] text-[#14110F]/80 uppercase">
+                {SITE_CONFIG.about.kicker}
+              </p>
             </div>
-          </div>
 
-          <div className="lg:col-span-9">
             <h2
               id="about-heading"
               ref={manifestoRef}
-              className="font-serif text-[clamp(2.15rem,5.2vw,5.15rem)] font-light leading-[1.06] tracking-[-0.02em] text-[#0E0E0E]"
+              className="font-serif text-[clamp(1.42rem,5.2vw,1.95rem)] font-light leading-[1.28] tracking-[-0.015em] text-[#14110F] lg:text-[clamp(1.55rem,2.65vw,2.6rem)] lg:leading-[1.24]"
             >
               {SITE_CONFIG.about.manifestoSegments.map((seg, i) => (
                 <React.Fragment key={i}>
                   <span
                     data-segment
-                    className={seg.accent ? "italic text-[#E3593C]" : "text-[#0E0E0E]"}
+                    className={seg.accent ? "italic text-[#E3593C]" : "text-[#14110F]"}
                   >
                     {seg.text}
                   </span>
@@ -311,303 +464,258 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
                 </React.Fragment>
               ))}
             </h2>
+
+            <p className="mt-5 font-sans text-[11px] tracking-[0.14em] text-[#14110F]/52 uppercase lg:mt-6">
+              {SITE_CONFIG.contact.addressLine1}
+            </p>
           </div>
-        </div>
 
-        <div className="my-16 h-px w-full bg-[#0E0E0E]/12 md:my-24 lg:my-28" />
-
-        {/* Approved Asymmetrical Photo Grid */}
-        <div className="grid grid-cols-1 items-start gap-14 md:gap-16 lg:grid-cols-12 lg:gap-8">
-          <div className="lg:col-span-5">
-            <PetalImageCard
-              image={corridorImg}
-              caption={CLEAN_CAPTIONS[0]}
-              aspectClass="aspect-[3/4]"
-              onOpen={() => openClean(corridorImg, 0)}
+          {/* BOTTOM (mobile) / RIGHT (desktop): Transparent hotel cutout */}
+          <div
+            ref={rightStageRef}
+            className="flex w-full items-center justify-center will-change-[transform,opacity] lg:w-[46%] lg:justify-end"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/sujay-hotel-v2.webp"
+              alt="Nayak's Sujay building on Murudeshwar Temple Highway"
+              width={1105}
+              height={1200}
+              loading="eager"
+              decoding="async"
+              className="h-auto max-h-[44svh] w-auto max-w-full object-contain select-none sm:max-h-[52svh] lg:max-h-[74svh]"
             />
           </div>
-
-          <div className="flex flex-col gap-12 lg:col-span-7 lg:pl-10 xl:pl-16">
-            <div className="grid grid-cols-1 items-center gap-8 sm:grid-cols-12">
-              <div className="sm:col-span-7 lg:col-span-8">
-                <div className="relative mx-auto max-w-[440px] sm:mx-0">
-                  <PetalImageCard
-                    image={seaImg}
-                    caption={CLEAN_CAPTIONS[1]}
-                    aspectClass="aspect-square"
-                    onOpen={() => openClean(seaImg, 1)}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-row items-center gap-4 border-t border-[#0E0E0E]/12 pt-5 sm:col-span-5 sm:flex-col sm:items-start sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6 lg:col-span-4">
-                <div className="text-[#E3593C]">
-                  <SujayFlower size={46} color="#E3593C" className="animate-petal-slow" />
-                </div>
-                <div>
-                  <p className="font-serif text-2xl font-light italic text-[#0E0E0E]">
-                    Nayak&apos;s Sujay
-                  </p>
-                  <p className="mt-1.5 font-sans text-[11px] leading-relaxed text-[#0E0E0E]/65">
-                    Every curved frame echoes the exact two-rounded, two-sharp
-                    petal geometry of your emblem.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 items-end gap-10 border-t border-[#0E0E0E]/12 pt-10 sm:grid-cols-12 md:pt-12">
-              <div className="flex flex-col gap-6 sm:col-span-6">
-                <p className="font-sans text-[15px] leading-[1.78] text-[#0E0E0E]/80 md:text-base">
-                  Located at Nayak Plaza on Murudeshwar Temple Highway,
-                  Nayak&apos;s Sujay offers a calm base in Karnataka&apos;s
-                  coastal temple town — minutes from the shoreline and sacred
-                  landmarks.
-                </p>
-
-                <p className="font-sans text-[15px] leading-[1.78] text-[#0E0E0E]/72 md:text-base">
-                  Four thoughtfully arranged room types, underground parking,
-                  elevator access, and attentive hospitality come together in a
-                  quiet space built for families, couples, and travellers.
-                </p>
-
-                <div className="pt-2">
-                  <MagneticButton variant="dark" size="md" onClick={onOpenDetailsPrompt}>
-                    Book a Stay
-                  </MagneticButton>
-                </div>
-              </div>
-
-              <div className="sm:col-span-6">
-                <div className="mx-auto max-w-[360px] sm:ml-auto sm:mr-0">
-                  <PetalImageCard
-                    image={diyaImg}
-                    caption={CLEAN_CAPTIONS[2]}
-                    aspectClass="aspect-[3/4]"
-                    onOpen={() => openClean(diyaImg, 2)}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
 
-        {/* === NUMBERS INTEGRATED INTO ABOUT (Mechanical Odometer, Outline -> Orange Fill, Line Draw) === */}
+        {/* Heading: calm stacked intro on mobile; emerges from center gap on desktop */}
         <div
-          ref={numbersGridRef}
-          className="mt-20 border-t border-[#0E0E0E]/15 pt-14 md:mt-28 md:pt-16 lg:mt-32 lg:pt-20"
+          ref={centerRevealRef}
+          className={
+            prefersReducedMotion
+              ? "mx-auto mt-16 flex max-w-3xl flex-col items-center px-6 text-center"
+              : "mx-auto mt-10 mb-2 flex max-w-3xl flex-col items-center px-6 text-center will-change-[transform,opacity] lg:pointer-events-none lg:absolute lg:inset-0 lg:m-0 lg:max-w-none lg:justify-center"
+          }
         >
-          <div className="grid grid-cols-2 gap-x-8 gap-y-12 lg:grid-cols-4 lg:gap-x-10">
-            {ABOUT_NUMBERS.map((num, idx) => (
-              <div
-                key={num.id}
-                data-num-card
-                className="flex flex-col justify-between gap-4"
-              >
-                <span className="font-sans text-[10px] font-medium tracking-[0.24em] text-[#0E0E0E]/50 uppercase">
-                  0{idx + 1} · {num.label}
-                </span>
+          <SujayFlower size={26} color="#E3593C" className="mb-4 lg:mb-5" />
+          <h3 className="font-serif text-[clamp(2.25rem,8.4vw,3.4rem)] font-light leading-[1.04] tracking-[-0.025em] text-[#14110F] lg:text-[clamp(2.6rem,5.4vw,4.9rem)] lg:leading-[1.03]">
+            A Window to{" "}
+            <span className="italic text-[#E3593C]">Murdeshwar</span>
+          </h3>
+        </div>
+      </div>
 
-                {/* Huge light serif odometer digits: outline base + #E3593C fill overlay */}
-                <div className="flex items-baseline gap-1.5 font-serif text-[clamp(3.6rem,6.8vw,6.8rem)] font-light leading-[0.92] tracking-[-0.03em] tabular-nums">
-                  <div className="flex items-center">
-                    {num.digits.map((digit, dIdx) => (
-                      <span
-                        key={`${num.id}-${dIdx}`}
-                        className="relative inline-block h-[1em] w-[0.54em] overflow-hidden"
-                      >
-                        {prefersReducedMotion ? (
-                          <span className="block leading-[1em] text-[#E3593C]">
-                            {digit}
-                          </span>
-                        ) : (
-                          <span
-                            data-reel
-                            data-target={digit}
-                            className="flex flex-col will-change-transform"
-                          >
-                            {Array.from({ length: 20 }, (_, n) => (
-                              <span
-                                key={n}
-                                className="relative flex h-[1em] items-center justify-center leading-[1em]"
-                              >
-                                {/* Restrained architectural outline digit */}
-                                <span
-                                  style={{
-                                    WebkitTextStroke: "1.25px rgba(227,89,60,0.65)",
-                                    color: "transparent",
-                                  }}
-                                >
-                                  {n % 10}
-                                </span>
-                                {/* Solid #E3593C fill crossfading via GPU opacity */}
-                                <span
-                                  data-num-fill
-                                  aria-hidden="true"
-                                  className="absolute inset-0 flex items-center justify-center text-[#E3593C] will-change-[opacity]"
-                                >
-                                  {n % 10}
-                                </span>
-                              </span>
-                            ))}
-                          </span>
-                        )}
-                      </span>
-                    ))}
-                  </div>
-
-                  {num.suffix ? (
-                    <span className="font-serif text-[0.42em] italic text-[#E3593C]">
-                      {num.suffix}
-                    </span>
-                  ) : null}
-                </div>
-
-                {/* Thin vermilion line drawing beneath each number */}
-                <div className="relative h-px w-full bg-[#0E0E0E]/12">
-                  <div
-                    data-num-line
-                    className={`h-full w-full bg-[#E3593C] ${
-                      prefersReducedMotion ? "" : "origin-left will-change-transform"
+      {/* ===================== PART 2: TWO-COLUMN DUAL-VIDEO WINDOW + 3 CHAPTERS ===================== */}
+      <div
+        ref={windowAreaRef}
+        className={`relative z-10 mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-10 px-6 pb-16 md:px-10 lg:grid-cols-12 lg:items-start lg:gap-16 lg:px-14 lg:pb-24 ${
+          prefersReducedMotion
+            ? "pt-4 lg:pt-8"
+            : "pt-4 lg:-mt-[30svh] lg:min-h-[215svh] lg:pt-0"
+        }`}
+      >
+        {/* LEFT COLUMN: Sticky 9:16 petal-shaped video window playing both films */}
+        <div className="flex flex-col items-center lg:sticky lg:top-[84px] lg:col-span-5 lg:h-[calc(100svh-104px)] lg:justify-center">
+          <div
+            ref={frameRef}
+            style={{
+              aspectRatio: "9 / 16",
+              borderRadius: "0px 26% 0px 26%",
+            }}
+            className="relative w-full max-w-[360px] overflow-hidden bg-[#14110F] shadow-[0_28px_72px_-24px_rgba(20,17,15,0.28)] sm:max-w-[400px] lg:h-[min(84svh,calc(100svh-128px))] lg:w-auto lg:max-w-full will-change-[transform,border-radius]"
+          >
+            <div
+              ref={videoScaleRef}
+              className="relative h-full w-full will-change-transform"
+            >
+              {ABOUT_VIDEOS.map((clip, idx) => {
+                const isActive = idx === activeClip;
+                return (
+                  <video
+                    key={clip.id}
+                    ref={(el) => {
+                      videoRefs.current[idx] = el;
+                    }}
+                    src={clip.src}
+                    poster={clip.poster}
+                    muted
+                    playsInline
+                    preload="auto"
+                    onTimeUpdate={() => handleTimeUpdate(idx)}
+                    onEnded={() => handleClipEnded(idx)}
+                    aria-label={clip.label}
+                    className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isActive ? "z-10 opacity-100" : "z-0 opacity-0 pointer-events-none"
                     }`}
                   />
-                </div>
+                );
+              })}
+            </div>
+          </div>
 
-                <p className="font-sans text-[12px] tracking-[0.02em] text-[#0E0E0E]/60">
-                  {num.sublabel}
-                </p>
-              </div>
-            ))}
+          {/* Subtle clip indicator bars */}
+          <div className="mt-4 flex items-center gap-3">
+            {ABOUT_VIDEOS.map((clip, idx) => {
+              const isActive = idx === activeClip;
+              return (
+                <button
+                  key={clip.id}
+                  type="button"
+                  onClick={() => switchToClip(idx)}
+                  aria-label={`Play ${clip.label}`}
+                  className="group flex cursor-pointer items-center gap-2 py-1 focus-visible:outline-[#E3593C]"
+                >
+                  <span
+                    className={`block h-[2px] rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isActive
+                        ? "w-8 bg-[#E3593C]"
+                        : "w-4 bg-[#14110F]/22 group-hover:bg-[#14110F]/45"
+                    }`}
+                  />
+                </button>
+              );
+            })}
           </div>
         </div>
-      </div>
 
-      {/* Subtle transition strip into Amenities */}
-      <div className="relative border-t border-[#0E0E0E]/10 bg-[#FFFFFF] text-[#0E0E0E]">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between px-5 py-8 md:px-10 lg:px-14">
-          <div className="flex items-center gap-3 text-[#0E0E0E]/55">
-            <SujayFlower size={18} color="#E3593C" />
-            <span className="font-sans text-[10px] font-medium tracking-[0.26em] uppercase">
-              Continue below
-            </span>
-          </div>
-          <ArrowUpRight className="h-4 w-4 text-[#E3593C]" />
-        </div>
-      </div>
-
-      {/* Clean Lightbox Modal */}
-      <AnimatePresence>
-        {selectedImage ? (
-          <motion.div
-            key="about-lightbox"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            onClick={() => setSelectedImage(null)}
-            className="fixed inset-0 z-[200] flex items-center justify-center bg-[#0E0E0E]/92 p-4 md:p-10"
-            role="dialog"
-            aria-modal="true"
-            aria-label={selectedImage.cleanLabel}
+        {/* RIGHT COLUMN: Three quiet chapters, one at a time */}
+        <div className="flex flex-col lg:col-span-7 lg:pl-8 xl:pl-14">
+          {/* CHAPTER 01 — The temple */}
+          <article
+            data-chapter
+            className="flex flex-col justify-start pt-2 pb-12 lg:min-h-[60svh] lg:pt-5 lg:pb-16"
           >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 14 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 10 }}
-              transition={{ duration: 0.3, ease: [0.19, 1, 0.22, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative grid w-full max-w-4xl grid-cols-1 overflow-hidden border border-[#FFFFFF]/15 bg-[#0E0E0E] text-[#FFFFFF] md:grid-cols-12"
-            >
-              <button
-                type="button"
-                onClick={() => setSelectedImage(null)}
-                aria-label="Close image preview"
-                className="absolute top-4 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-[#FFFFFF]/25 bg-[#0E0E0E]/80 text-[#FFFFFF] transition-colors hover:border-[#E3593C] hover:bg-[#E3593C]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-
-              <div className="relative aspect-[4/5] w-full bg-[#0E0E0E] md:col-span-7 md:aspect-auto md:min-h-[520px]">
-                <Image
-                  src={selectedImage.src}
-                  alt={selectedImage.alt}
-                  fill
-                  sizes="(max-width: 768px) 100vw, 60vw"
-                  className="object-cover"
-                />
-              </div>
-
-              <div className="flex flex-col justify-center gap-5 p-7 md:col-span-5 md:p-10">
-                <SujayFlower size={22} color="#E3593C" />
-                <h3 className="font-serif text-4xl font-light italic">
-                  {selectedImage.cleanLabel}
-                </h3>
-                <p className="font-sans text-sm leading-relaxed text-[#FFFFFF]/75">
-                  {selectedImage.cleanCaption}
-                </p>
-              </div>
-            </motion.div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </section>
-  );
-}
-
-interface PetalImageCardProps {
-  image: EditorialImage;
-  caption: { numeral: string; label: string; caption: string };
-  aspectClass: string;
-  onOpen: () => void;
-}
-
-function PetalImageCard({ image, caption, aspectClass, onOpen }: PetalImageCardProps) {
-  const radiusClass = FRAME_RADIUS_MAP[image.frame];
-
-  return (
-    <figure
-      data-petal-frame
-      data-frame-type={image.frame}
-      className="group flex flex-col will-change-transform"
-    >
-      <button
-        type="button"
-        onClick={onOpen}
-        data-cursor="VIEW"
-        aria-label={`Open preview: ${caption.label}`}
-        className="relative block w-full overflow-visible text-left focus-visible:outline-[#E3593C]"
-      >
-        <div
-          data-frame-shell
-          style={{ transformOrigin: image.hingeOrigin }}
-          className={`relative w-full overflow-hidden border border-[#0E0E0E]/10 bg-[#FFFFFF] will-change-transform ${aspectClass} ${radiusClass}`}
-        >
-          <div data-parallax-img className="relative h-full w-full will-change-transform">
-            <Image
-              src={image.src}
-              alt={image.alt}
-              fill
-              loading="lazy"
-              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 40vw"
-              className="object-cover transition-transform duration-700 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:scale-[1.05]"
+            <span
+              data-chapter-rule
+              aria-hidden="true"
+              className="mb-8 block h-px w-full bg-[#14110F]/14 will-change-transform"
             />
-          </div>
-          <div
-            data-frame-curtain
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[#FFFFFF] will-change-transform"
-          />
-        </div>
-      </button>
+            <span
+              data-chapter-text
+              className="font-sans text-[10px] font-medium tracking-[0.24em] text-[#E3593C] uppercase"
+            >
+              01 · Murdeshwar
+            </span>
+            <h3
+              data-chapter-text
+              className="mt-4 font-serif text-[clamp(2.5rem,4.6vw,4.5rem)] font-light leading-[1.03] tracking-[-0.025em] text-[#14110F]"
+            >
+              The temple
+            </h3>
+            <p
+              data-chapter-text
+              className="mt-6 max-w-[38ch] font-sans text-[17px] leading-[1.7] text-[#14110F]/74 md:text-[19px]"
+            >
+              Set along Murudeshwar Temple Highway, Nayak&apos;s Sujay places the
+              sacred town and its towering coastal landmark right at your
+              doorstep.
+            </p>
+            <div data-chapter-text className="mt-10">
+              <RollingStat
+                value={123}
+                suffix="ft"
+                label="Shiva statue, a landmark at your doorstep"
+              />
+            </div>
+          </article>
 
-      <figcaption className="mt-4 flex items-baseline gap-2.5 border-t border-[#0E0E0E]/12 pt-3">
-        <span className="font-serif text-lg italic text-[#E3593C]">
-          {caption.numeral}
-        </span>
-        <span className="font-sans text-[11px] font-medium tracking-[0.2em] text-[#0E0E0E] uppercase">
-          {caption.label}
-        </span>
-      </figcaption>
-    </figure>
+          {/* CHAPTER 02 — The sea */}
+          <article
+            data-chapter
+            className="flex flex-col justify-center py-12 lg:min-h-[66svh] lg:py-14"
+          >
+            <span
+              data-chapter-rule
+              aria-hidden="true"
+              className="mb-8 block h-px w-full bg-[#14110F]/14 will-change-transform"
+            />
+            <span
+              data-chapter-text
+              className="font-sans text-[10px] font-medium tracking-[0.24em] text-[#E3593C] uppercase"
+            >
+              02 · Arabian Sea
+            </span>
+            <h3
+              data-chapter-text
+              className="mt-4 font-serif text-[clamp(2.5rem,4.6vw,4.5rem)] font-light leading-[1.03] tracking-[-0.025em] text-[#14110F]"
+            >
+              The sea
+            </h3>
+            <p
+              data-chapter-text
+              className="mt-6 max-w-[38ch] font-sans text-[17px] leading-[1.7] text-[#14110F]/74 md:text-[19px]"
+            >
+              Coastal calm and sunset light define the rhythm of every day here
+              — quiet mornings by the shore and warm evening air returning from
+              the horizon.
+            </p>
+            <div data-chapter-text className="mt-10 flex flex-col gap-2">
+              <span className="font-serif text-[clamp(2.2rem,3.4vw,3.1rem)] font-light italic leading-none text-[#E3593C]">
+                Sea &amp; sunset
+              </span>
+              <span
+                aria-hidden="true"
+                data-stat-line
+                className="mt-1 block h-px w-12 bg-[#14110F]/18 will-change-transform"
+              />
+              <span className="font-sans text-[11px] font-medium tracking-[0.2em] text-[#14110F]/62 uppercase">
+                Karnataka coast calm
+              </span>
+            </div>
+          </article>
+
+          {/* CHAPTER 03 — Your stay */}
+          <article
+            data-chapter
+            className="flex flex-col justify-center py-12 lg:min-h-[66svh] lg:py-14"
+          >
+            <span
+              data-chapter-rule
+              aria-hidden="true"
+              className="mb-8 block h-px w-full bg-[#14110F]/14 will-change-transform"
+            />
+            <span
+              data-chapter-text
+              className="font-sans text-[10px] font-medium tracking-[0.24em] text-[#E3593C] uppercase"
+            >
+              03 · Nayak Plaza
+            </span>
+            <h3
+              data-chapter-text
+              className="mt-4 font-serif text-[clamp(2.5rem,4.6vw,4.5rem)] font-light leading-[1.03] tracking-[-0.025em] text-[#14110F]"
+            >
+              Your stay
+            </h3>
+            <p
+              data-chapter-text
+              className="mt-6 max-w-[38ch] font-sans text-[17px] leading-[1.7] text-[#14110F]/74 md:text-[19px]"
+            >
+              Built for unhurried rest — clean, calm, and thoughtfully arranged
+              for couples, families, and coastal travellers arriving in
+              Murdeshwar.
+            </p>
+
+            <div
+              data-chapter-text
+              className="mt-10 grid grid-cols-2 gap-x-8 gap-y-8 sm:grid-cols-3"
+            >
+              <RollingStat value={26} label="Rooms" />
+              <RollingStat value={2026} label="Opened" />
+              <RollingStat value={4} label="Room types" />
+            </div>
+
+            <div data-chapter-text className="mt-12">
+              <MagneticButton
+                variant="dark"
+                size="md"
+                onClick={onOpenDetailsPrompt}
+              >
+                Book a Stay
+              </MagneticButton>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
   );
 }

@@ -1,44 +1,94 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import Image from "next/image";
+import React, { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
-import { ArrowDown } from "lucide-react";
 import { SujayFlower } from "./SujayFlower";
 import { SujayWordmark } from "./SujayWordmark";
 import { useSmoothScroll } from "./SmoothScrollProvider";
-import { SITE_CONFIG } from "@/data/siteConfig";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 /**
- * Hero with exact `sujay-wordmark.svg` + `sujay-flower.svg`.
- * ZERO React state updates on scroll: toggles `data-docked` directly via the single scroll bus.
- * Uses `useGSAP` for automatic ScrollTrigger cleanup.
+ * Pure, minimal Hero matching the EXACT 1138 / 420 horizontal logo proportions:
+ *   flower:   left -0.97%, top -2.6%,  width 38.84%, height 105.3%
+ *   divider:  left 41.9%,  top 0.5%,   width 0.26%,  height 98.8%
+ *   wordmark: left 46.13%, top 12.74%, width 54.92%, height 72.6%
+ * Zero extra badges, pincodes, addresses, or scroll buttons.
+ * On scroll: ONLY the flower spins and flies smoothly to the left glass pebble (28px/26px);
+ * the divider and wordmark stay inside the hero and fade upward naturally.
  */
 export function MockHeroSection() {
   const sectionRef = useRef<HTMLElement>(null);
   const bgRef = useRef<HTMLDivElement>(null);
-  const lockupWrapRef = useRef<HTMLDivElement>(null);
-  const lockupRef = useRef<HTMLDivElement>(null);
-  const flowerWrapRef = useRef<HTMLDivElement>(null);
-  const dividerRef = useRef<HTMLSpanElement>(null);
-  const wordmarkWrapRef = useRef<HTMLDivElement>(null);
-  const nayaksRef = useRef<SVGPathElement>(null);
-  const sujayRef = useRef<SVGPathElement>(null);
-  const taglineRef = useRef<SVGPathElement>(null);
-  const subtitleRef = useRef<HTMLDivElement>(null);
-  const { scrollTo, subscribeScroll, prefersReducedMotion } = useSmoothScroll();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const deskSlotRef = useRef<HTMLDivElement>(null);
+  const deskDividerRef = useRef<HTMLSpanElement>(null);
+  const deskWordmarkRef = useRef<HTMLDivElement>(null);
+  const deskNayaksRef = useRef<SVGPathElement>(null);
+  const deskSujayRef = useRef<SVGPathElement>(null);
+  const deskTaglineRef = useRef<SVGPathElement>(null);
+
+  const mobSlotRef = useRef<HTMLDivElement>(null);
+  const mobWordmarkRef = useRef<HTMLDivElement>(null);
+
+  const flowerLockupRef = useRef<HTMLDivElement>(null);
+  const flowerSpinRef = useRef<HTMLDivElement>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean | null>(null);
+  const { subscribeScroll, prefersReducedMotion } = useSmoothScroll();
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobileViewport(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  // Play hero background video when in view; pause off-screen & under reduced motion
+  useEffect(() => {
+    const section = sectionRef.current;
+    const vid = videoRef.current;
+    if (!section || !vid) return;
+
+    if (prefersReducedMotion) {
+      vid.pause();
+      return;
+    }
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          vid.play().catch(() => {});
+        } else {
+          vid.pause();
+        }
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(section);
+    return () => io.disconnect();
+  }, [prefersReducedMotion, isMobileViewport]);
 
   useEffect(() => {
     let lastDocked = false;
+    let lastHandedOff = false;
     return subscribeScroll((y) => {
-      const next = y > window.innerHeight * 0.56;
-      if (next !== lastDocked && lockupWrapRef.current) {
-        lastDocked = next;
-        lockupWrapRef.current.dataset.docked = next ? "true" : "false";
+      const section = sectionRef.current;
+      const vh = window.innerHeight || 900;
+      const dockEnd = Math.max(200, (section?.offsetHeight ?? vh) - 80);
+      const nextDocked = y > dockEnd * 0.5;
+      const nextHandedOff = y >= dockEnd;
+      const wrap = flowerLockupRef.current;
+      if (!wrap) return;
+      if (nextDocked !== lastDocked) {
+        lastDocked = nextDocked;
+        wrap.dataset.docked = nextDocked ? "true" : "false";
+      }
+      if (nextHandedOff !== lastHandedOff) {
+        lastHandedOff = nextHandedOff;
+        wrap.dataset.handedOff = nextHandedOff ? "true" : "false";
       }
     });
   }, [subscribeScroll]);
@@ -46,20 +96,19 @@ export function MockHeroSection() {
   useGSAP(
     () => {
       const section = sectionRef.current;
-      const lockup = lockupRef.current;
-      const flowerWrap = flowerWrapRef.current;
-      const wordmarkWrap = wordmarkWrapRef.current;
-      if (!section || !lockup || !flowerWrap || !wordmarkWrap || prefersReducedMotion) return;
+      const flowerFixed = flowerLockupRef.current;
+      const flowerSpin = flowerSpinRef.current;
+      if (!section || !flowerFixed || !flowerSpin || prefersReducedMotion) return;
 
       // Subtle background parallax (transform only)
       if (bgRef.current) {
         gsap.fromTo(
           bgRef.current,
-          { scale: 1.06 },
+          { scale: 1.05 },
           { scale: 1, duration: 1.4, ease: "power3.out" }
         );
         gsap.to(bgRef.current, {
-          yPercent: 16,
+          yPercent: 14,
           ease: "none",
           scrollTrigger: {
             trigger: section,
@@ -70,88 +119,148 @@ export function MockHeroSection() {
         });
       }
 
-      // Sequential entrance reveal: flower lands first, then #nayaks → #sujay → #tagline
-      const introTl = gsap.timeline();
-      introTl
-        .fromTo(
-          flowerWrap,
-          { opacity: 0, scale: 0.86 },
-          { opacity: 1, scale: 1, duration: 0.6, ease: "power3.out" }
-        )
-        .fromTo(
-          dividerRef.current,
-          { scaleY: 0, opacity: 0, transformOrigin: "center center" },
-          { scaleY: 1, opacity: 1, duration: 0.35, ease: "power2.out" },
-          "-=0.14"
-        )
-        .fromTo(
-          nayaksRef.current,
-          { opacity: 0, y: 12 },
-          { opacity: 1, y: 0, duration: 0.42, ease: "power3.out" },
-          "-=0.18"
-        )
-        .fromTo(
-          sujayRef.current,
-          { opacity: 0, y: 14 },
-          { opacity: 1, y: 0, duration: 0.52, ease: "power3.out" },
-          "-=0.22"
-        )
-        .fromTo(
-          taglineRef.current,
-          { opacity: 0, y: 10 },
-          { opacity: 1, y: 0, duration: 0.42, ease: "power3.out" },
-          "-=0.2"
+      const mm = gsap.matchMedia();
+
+      const setupFlight = (isDesktop: boolean) => {
+        const slot = isDesktop ? deskSlotRef.current : mobSlotRef.current;
+        const wordmark = isDesktop ? deskWordmarkRef.current : mobWordmarkRef.current;
+        const divider = isDesktop ? deskDividerRef.current : null;
+        if (!slot) return;
+
+        // Sequential clean entrance reveal on desktop (flower -> divider -> #nayaks -> #sujay -> #tagline)
+        const introTl = gsap.timeline();
+        introTl.fromTo(
+          flowerSpin,
+          { opacity: 0, scale: 0.88 },
+          { opacity: 1, scale: 1, duration: 0.65, ease: "power3.out" },
+          0.1
+        );
+        if (isDesktop && divider && deskNayaksRef.current && deskSujayRef.current && deskTaglineRef.current) {
+          introTl
+            .fromTo(
+              divider,
+              { scaleY: 0, opacity: 0, transformOrigin: "center center" },
+              { scaleY: 1, opacity: 1, duration: 0.36, ease: "power2.out" },
+              "-=0.18"
+            )
+            .fromTo(
+              deskNayaksRef.current,
+              { opacity: 0, y: 12 },
+              { opacity: 1, y: 0, duration: 0.42, ease: "power3.out" },
+              "-=0.18"
+            )
+            .fromTo(
+              deskSujayRef.current,
+              { opacity: 0, y: 14 },
+              { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" },
+              "-=0.22"
+            )
+            .fromTo(
+              deskTaglineRef.current,
+              { opacity: 0, y: 10 },
+              { opacity: 1, y: 0, duration: 0.42, ease: "power3.out" },
+              "-=0.2"
+            );
+        }
+
+        if (!isDesktop && wordmark) {
+          introTl.fromTo(
+            wordmark,
+            { opacity: 0, y: 14 },
+            { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" },
+            0.22
+          );
+        }
+
+        const measureStart = () => {
+          const sr = slot.getBoundingClientRect();
+          const scrollTop = window.scrollY || 0;
+          const size = sr.width || 220;
+          return {
+            x: sr.left + size / 2,
+            y: sr.top + scrollTop + size / 2,
+            size,
+          };
+        };
+
+        const measureEnd = () => {
+          const vw = window.innerWidth;
+          const targetFlowerSize = isDesktop ? 28 : 26;
+          const selector = isDesktop ? "[data-pebble-slot]" : "[data-pebble-slot-mobile]";
+          const pebbleEl = document.querySelector<HTMLElement>(selector);
+          if (pebbleEl) {
+            const pr = pebbleEl.getBoundingClientRect();
+            if (pr.width > 0 && pr.height > 0) {
+              return {
+                x: pr.left + pr.width / 2,
+                y: 18 + pr.height / 2,
+                scale: targetFlowerSize / 260,
+              };
+            }
+          }
+          const outerPad = vw >= 1024 ? 28 : vw >= 768 ? 24 : 16;
+          const innerLeft = outerPad + Math.max(0, (vw - outerPad * 2 - 1480) / 2);
+          const pebbleSize = isDesktop ? 56 : 52;
+          return {
+            x: innerLeft + pebbleSize / 2,
+            y: 18 + pebbleSize / 2,
+            scale: targetFlowerSize / 260,
+          };
+        };
+
+        // Keep fixed flying flower rendered at crisp 260px native vector box (scaled to match exact slot!)
+        const fadeTargets = [divider, wordmark].filter(Boolean);
+        if (fadeTargets.length) {
+          gsap.to(fadeTargets, {
+            y: -44,
+            opacity: 0,
+            ease: "power1.out",
+            scrollTrigger: {
+              trigger: section,
+              start: "top top",
+              end: "bottom top+=140",
+              scrub: true,
+            },
+          });
+        }
+
+        const flowerTl = gsap.timeline({
+          scrollTrigger: {
+            trigger: section,
+            start: "top top",
+            end: "bottom top+=80",
+            scrub: true,
+            invalidateOnRefresh: true,
+          },
+        });
+
+        flowerTl.fromTo(
+          flowerFixed,
+          {
+            x: () => measureStart().x,
+            y: () => measureStart().y,
+            scale: () => measureStart().size / 260,
+          },
+          {
+            x: () => measureEnd().x,
+            y: () => measureEnd().y,
+            scale: () => measureEnd().scale,
+            ease: "power2.out",
+            duration: 1,
+          },
+          0
         );
 
-      const computeTarget = () => {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const isDesktop = vw >= 1024;
-        const isTablet = vw >= 768;
-        const containerPad = isDesktop ? 40 : isTablet ? 28 : 20;
-        const containerLeft = Math.max(0, (vw - 1600) / 2);
-        const targetX =
-          containerLeft + containerPad - vw / 2 + (isDesktop ? 86 : isTablet ? 78 : 58);
-        // Dead-center vertically inside the constant 64px Horizon navbar
-        const targetY = 32 - vh / 2;
-        const targetScale = isDesktop ? 0.25 : isTablet ? 0.26 : 0.27;
-        return { x: targetX, y: targetY, scale: targetScale };
+        flowerTl.fromTo(
+          flowerSpin,
+          { rotate: 0 },
+          { rotate: 180, ease: "none", duration: 1 },
+          0
+        );
       };
 
-      const tl = gsap.timeline({
-        scrollTrigger: {
-          trigger: section,
-          start: "top top",
-          end: "bottom top+=80",
-          scrub: 0.45,
-          invalidateOnRefresh: true,
-        },
-      });
-
-      // Keep NAYAK'S, SUJAY, AND EXPERIENCE THE DIVINE COMFORT visible in the top-left navbar!
-      if (dividerRef.current) {
-        tl.to(dividerRef.current, { opacity: 0.7, duration: 0.24, ease: "power1.out" }, 0);
-      }
-
-      // Lockup shrinks & docks to top-left
-      tl.to(
-        lockup,
-        {
-          x: () => computeTarget().x,
-          y: () => computeTarget().y,
-          scale: () => computeTarget().scale,
-          ease: "power2.inOut",
-          duration: 1,
-        },
-        0
-      );
-
-      // Flower spins cleanly
-      tl.to(flowerWrap, { rotate: 180, scale: 0.92, ease: "none", duration: 1 }, 0);
-
-      if (subtitleRef.current) {
-        tl.to(subtitleRef.current, { opacity: 0, y: -24, ease: "power1.out", duration: 0.6 }, 0);
-      }
+      mm.add("(min-width: 768px)", () => setupFlight(true));
+      mm.add("(max-width: 767px)", () => setupFlight(false));
     },
     { scope: sectionRef, dependencies: [prefersReducedMotion] }
   );
@@ -161,121 +270,145 @@ export function MockHeroSection() {
       <section
         id="top"
         ref={sectionRef}
-        className="relative flex min-h-[100svh] w-full flex-col justify-between overflow-hidden bg-[#0E0E0E] text-[#FFFFFF]"
+        className="relative flex min-h-[100svh] w-full items-center justify-center overflow-hidden bg-[#0E0E0E] text-[#FFFFFF]"
         aria-label="Nayak's Sujay hero section"
       >
         <div
           ref={bgRef}
           className="pointer-events-none absolute inset-0 will-change-transform"
         >
-          <Image
-            src={SITE_CONFIG.hero.image}
-            alt={SITE_CONFIG.hero.imageAlt}
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-center opacity-80"
-          />
+          {/* Responsive instant-paint poster (also serves reduced-motion users) */}
+          <picture className="block h-full w-full">
+            <source media="(max-width: 767px)" srcSet="/hero-hotel-mobile.jpg" />
+            <img
+              src="/hero-hotel.jpg"
+              alt="Nayak's Sujay hotel view"
+              className="h-full w-full object-cover object-center opacity-82"
+            />
+          </picture>
+          {/* Mount ONLY the matching viewport's video so neither device wastes bandwidth */}
+          {!prefersReducedMotion && isMobileViewport !== null ? (
+            <video
+              key={isMobileViewport ? "hero-mob" : "hero-desk"}
+              ref={videoRef}
+              src={isMobileViewport ? "/hero-hotel-mobile.mp4" : "/hero-hotel.mp4"}
+              poster={isMobileViewport ? "/hero-hotel-mobile.jpg" : "/hero-hotel.jpg"}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="auto"
+              aria-hidden="true"
+              className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
+            />
+          ) : null}
           <div
             className="absolute inset-0"
             style={{
               background:
-                "linear-gradient(180deg, rgba(14,14,14,0.68) 0%, rgba(14,14,14,0.28) 46%, rgba(14,14,14,0.88) 100%)",
+                "linear-gradient(180deg, rgba(14,14,14,0.52) 0%, rgba(14,14,14,0.34) 50%, rgba(14,14,14,0.68) 100%)",
             }}
           />
         </div>
 
+        {/* DESKTOP — EXACT 1138 / 420 horizontal lockup matching actual brand logo */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 mx-auto max-w-[1600px] border-x border-[#FFFFFF]/10"
-        />
-
-        <div className="relative z-10 h-24 md:h-28" />
-
-        <div
-          ref={subtitleRef}
-          className="relative z-10 mx-auto flex w-full max-w-[1600px] flex-1 flex-col items-center justify-between px-6 pt-6 pb-8 text-center will-change-transform md:px-12"
+          className="relative z-10 hidden md:block"
+          style={{
+            aspectRatio: "1138 / 420",
+            width: "min(62vw, 680px)",
+          }}
         >
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#FFFFFF]/25 bg-[#0E0E0E]/60 px-4 py-1.5 font-sans text-[10px] font-medium tracking-[0.26em] text-[#FFFFFF]/90 uppercase">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#E3593C]" />
-            {SITE_CONFIG.hero.badge}
-          </span>
+          <div
+            ref={deskSlotRef}
+            aria-hidden="true"
+            className="absolute flex items-center justify-center"
+            style={{
+              left: "-0.97%",
+              top: "-2.6%",
+              width: "38.84%",
+              height: "105.3%",
+            }}
+          >
+            {prefersReducedMotion ? (
+              <SujayFlower size={260} color="#FFFFFF" className="h-full w-full" />
+            ) : null}
+          </div>
 
-          <div className="mt-auto flex flex-col items-center gap-3 pb-2">
-            <p className="font-sans text-[11px] font-medium tracking-[0.34em] text-[#FFFFFF]/90 uppercase md:text-xs">
-              {SITE_CONFIG.tagline}
-            </p>
-            <p className="max-w-md font-sans text-[11px] leading-relaxed text-[#FFFFFF]/65 md:text-xs">
-              {SITE_CONFIG.hero.note}
-            </p>
+          <span
+            ref={deskDividerRef}
+            aria-hidden="true"
+            className="absolute bg-[#FFFFFF]/90 will-change-[transform,opacity]"
+            style={{
+              left: "41.9%",
+              top: "0.5%",
+              width: "0.26%",
+              height: "98.8%",
+            }}
+          />
+
+          <div
+            ref={deskWordmarkRef}
+            className="absolute will-change-[transform,opacity]"
+            style={{
+              left: "46.13%",
+              top: "12.74%",
+              width: "54.92%",
+              height: "72.6%",
+            }}
+          >
+            <SujayWordmark
+              color="#FFFFFF"
+              nayaksRef={deskNayaksRef}
+              sujayRef={deskSujayRef}
+              taglineRef={deskTaglineRef}
+              className="block h-full w-full"
+            />
           </div>
         </div>
 
-        <div className="relative z-10 mx-auto flex w-full max-w-[1600px] items-end justify-between gap-4 border-t border-[#FFFFFF]/15 px-6 py-6 md:px-10 lg:px-14">
-          <div className="hidden font-sans text-[10px] tracking-[0.22em] text-[#FFFFFF]/70 uppercase sm:block">
-            {SITE_CONFIG.contact.addressLine1}
+        {/* MOBILE — Clean centered stacked logo lockup */}
+        <div className="relative z-10 flex w-full flex-col items-center gap-6 px-6 md:hidden">
+          <div
+            ref={mobSlotRef}
+            aria-hidden="true"
+            className="flex aspect-square w-[38vw] max-w-[160px] items-center justify-center"
+          >
+            {prefersReducedMotion ? (
+              <SujayFlower size={160} color="#FFFFFF" className="h-full w-full" />
+            ) : null}
           </div>
 
-          <button
-            type="button"
-            onClick={() => scrollTo("#about")}
-            data-cursor="EXPLORE"
-            className="group mx-auto flex items-center gap-3 rounded-full border border-[#FFFFFF]/25 bg-[#0E0E0E]/65 px-5 py-2.5 font-sans text-[11px] font-medium tracking-[0.24em] text-[#FFFFFF] uppercase transition-colors hover:border-[#E3593C] hover:bg-[#E3593C] sm:mx-0"
+          <div
+            ref={mobWordmarkRef}
+            style={{ aspectRatio: "1250 / 610" }}
+            className="w-[74vw] max-w-[300px] will-change-[transform,opacity]"
           >
-            <span>Scroll to 01 · About</span>
-            <ArrowDown className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-y-0.5" />
-          </button>
-
-          <div className="hidden font-sans text-[10px] tracking-[0.22em] text-[#FFFFFF]/70 uppercase sm:block">
-            {SITE_CONFIG.contact.phoneDisplay}
+            <SujayWordmark color="#FFFFFF" className="block h-full w-full" />
           </div>
         </div>
       </section>
 
+      {/* Flying flower ONLY — native 260px vector SVG scaled cleanly down to 28px/26px */}
       {!prefersReducedMotion ? (
         <div
-          ref={lockupWrapRef}
+          ref={flowerLockupRef}
+          data-hero-lockup
           data-docked="false"
+          data-handed-off="false"
+          data-theme="light"
           aria-hidden="true"
-          className="group/lock pointer-events-none fixed inset-0 z-50 flex items-center justify-center"
+          className="pointer-events-none fixed top-0 left-0 z-50 h-[260px] w-[260px] -translate-x-1/2 -translate-y-1/2 will-change-transform"
         >
           <div
-            ref={lockupRef}
-            className="flex flex-col items-center gap-5 will-change-transform md:flex-row md:gap-8 lg:gap-10"
+            ref={flowerSpinRef}
+            data-lockup-flower
+            className="flex h-full w-full items-center justify-center text-[#FFFFFF] transition-colors duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
           >
-            <div ref={flowerWrapRef} className="shrink-0 will-change-transform">
-              <SujayFlower
-                size={156}
-                color="currentColor"
-                className="h-24 w-24 text-[#FFFFFF] transition-colors duration-300 group-data-[docked=true]/lock:text-[#FFFFFF] sm:h-28 sm:w-28 md:h-36 md:w-36 lg:h-40 lg:w-40"
-              />
-            </div>
-
-            <span
-              ref={dividerRef}
-              className="hidden h-28 w-px shrink-0 bg-[#FFFFFF]/85 transition-colors duration-300 group-data-[docked=true]/lock:bg-[#FFFFFF]/40 md:block lg:h-32"
-            />
-
-            <div ref={wordmarkWrapRef} className="shrink-0 will-change-transform">
-              <SujayWordmark
-                color="currentColor"
-                nayaksRef={nayaksRef}
-                sujayRef={sujayRef}
-                taglineRef={taglineRef}
-                className="block h-auto w-[250px] text-[#FFFFFF] transition-colors duration-300 group-data-[docked=true]/lock:text-[#FFFFFF] sm:w-[295px] md:w-[320px] lg:w-[375px]"
-              />
-            </div>
+            <SujayFlower size={260} color="currentColor" className="h-full w-full" />
           </div>
         </div>
-      ) : (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed top-5 left-5 z-50 flex items-center gap-2.5 md:left-8 lg:left-10"
-        >
-          <SujayFlower size={26} color="#FFFFFF" />
-          <SujayWordmark color="#FFFFFF" className="h-auto w-24" />
-        </div>
-      )}
+      ) : null}
     </>
   );
 }
