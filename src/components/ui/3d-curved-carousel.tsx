@@ -400,7 +400,7 @@ export default function CurvedLensCarousel({
 
     const applySplit = (raw: number) => {
       if (disposed) return
-      const p = Math.max(0, Math.min(1, raw))
+      const p = raw <= 0.002 ? 0 : raw >= 0.998 ? 1 : Math.max(0, Math.min(1, raw))
       split = p
       if (p > 0.02 && !introPlayed) {
         introPlayed = true
@@ -413,16 +413,42 @@ export default function CurvedLensCarousel({
       }
       if (p > 0.001 && dragging) {
         dragging = false
+        axisLock = null
+        activePointerId = null
         target = Math.round(pos)
       }
       const interactive = p <= 0.04
       canvas.style.pointerEvents = interactive ? "auto" : "none"
       root.style.pointerEvents = interactive ? "auto" : "none"
 
+      if (p === 0) {
+        if (topLeftRef.current) {
+          topLeftRef.current.style.transform = ""
+          topLeftRef.current.style.opacity = ""
+        }
+        if (copyWrapRef.current) {
+          copyWrapRef.current.style.transform = ""
+          copyWrapRef.current.style.opacity = ""
+        }
+        if (topRightRef.current) {
+          topRightRef.current.style.transform = ""
+          topRightRef.current.style.opacity = ""
+        }
+        if (ctlRef.current) {
+          ctlRef.current.style.transform = ""
+          ctlRef.current.style.opacity = ""
+        }
+        if (glowRef.current) glowRef.current.style.opacity = ""
+        if (grainRef.current) grainRef.current.style.opacity = ""
+        draw()
+        if (visible && (introPlayed || reduced.matches)) kick()
+        return
+      }
+
       const shiftPx = p * Math.min(W * 0.62, 760)
-      const hudAlpha = p <= 0.001 ? "" : String(Math.max(0, 1 - Math.min(1, p * 1.45)))
-      const leftTf = p <= 0.001 ? "" : `translate3d(${(-shiftPx).toFixed(1)}px, 0, 0)`
-      const rightTf = p <= 0.001 ? "" : `translate3d(${shiftPx.toFixed(1)}px, 0, 0)`
+      const hudAlpha = String(Math.max(0, 1 - Math.min(1, p * 1.45)))
+      const leftTf = `translate3d(${(-shiftPx).toFixed(1)}px, 0, 0)`
+      const rightTf = `translate3d(${shiftPx.toFixed(1)}px, 0, 0)`
       if (topLeftRef.current) {
         topLeftRef.current.style.transform = leftTf
         topLeftRef.current.style.opacity = hudAlpha
@@ -439,9 +465,9 @@ export default function CurvedLensCarousel({
         ctlRef.current.style.transform = rightTf
         ctlRef.current.style.opacity = hudAlpha
       }
-      const bgFade = p <= 0.001 ? "" : String(Math.max(0, 1 - p))
+      const bgFade = String(Math.max(0, 1 - p))
       if (glowRef.current) glowRef.current.style.opacity = bgFade
-      if (grainRef.current) grainRef.current.style.opacity = p <= 0.001 ? "" : String(0.07 * (1 - p))
+      if (grainRef.current) grainRef.current.style.opacity = String(0.07 * (1 - p))
 
       draw()
     }

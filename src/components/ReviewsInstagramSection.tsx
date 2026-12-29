@@ -109,6 +109,7 @@ function computePhoneScale(vw: number, vh: number) {
 export function ReviewsInstagramSection() {
   const trackRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLElement>(null);
+  const attractionsWrapRef = useRef<HTMLDivElement>(null);
   const attractionsSplitRef = useRef<((progress: number) => void) | null>(null);
   const whiteBgRef = useRef<HTMLDivElement>(null);
   const phoneWrapperRef = useRef<HTMLDivElement>(null);
@@ -228,7 +229,13 @@ export function ReviewsInstagramSection() {
 
       // Initial deterministic state: Attractions intact, phone parked cleanly below viewport
       attractionsSplitRef.current?.(0);
-      const splitProxy = { val: 0 };
+      if (attractionsWrapRef.current) attractionsWrapRef.current.style.visibility = "visible";
+      if (phoneWrapperRef.current) {
+        phoneWrapperRef.current.style.visibility = "hidden";
+        phoneWrapperRef.current.style.pointerEvents = "none";
+      }
+      if (revSidesWrapRef.current) revSidesWrapRef.current.style.visibility = "hidden";
+      if (instaTextRef.current) instaTextRef.current.style.visibility = "hidden";
 
       gsap.set(whiteBgRef.current, { opacity: 0 });
       gsap.set(phoneWrapperRef.current, {
@@ -306,8 +313,47 @@ export function ReviewsInstagramSection() {
         gsap.set(revMobileHeadRef.current, { opacity: 0, y: 12 });
       }
 
-      const ratingCounter = { val: 0 };
+      const splitEase = gsap.parseEase("power2.inOut");
+      const ratingEase = gsap.parseEase("power2.out");
       let lastRatingText = "";
+      let lastSplitSent = -1;
+
+      const syncLayersFromProgress = (tp: number) => {
+        // Pure progress-derived split (immune to ScrollTrigger.refresh / invalidateOnRefresh!)
+        const rawSplit = Math.max(0, Math.min(1, (tp - 0.075) / 0.115));
+        const easedSplit = rawSplit <= 0 ? 0 : rawSplit >= 1 ? 1 : splitEase(rawSplit);
+        if (Math.abs(easedSplit - lastSplitSent) > 0.0005 || easedSplit === 0 || easedSplit === 1) {
+          lastSplitSent = easedSplit;
+          attractionsSplitRef.current?.(easedSplit);
+        }
+
+        // Strict deterministic visibility & hit-target isolation so layers never tangle on reverse scroll
+        if (attractionsWrapRef.current) {
+          attractionsWrapRef.current.style.visibility = tp > 0.2 ? "hidden" : "visible";
+        }
+        if (phoneWrapperRef.current) {
+          const phoneVisible = tp >= 0.088;
+          phoneWrapperRef.current.style.visibility = phoneVisible ? "visible" : "hidden";
+          phoneWrapperRef.current.style.pointerEvents = phoneVisible ? "auto" : "none";
+        }
+        if (revSidesWrapRef.current) {
+          revSidesWrapRef.current.style.visibility =
+            tp >= 0.185 && tp <= 0.555 ? "visible" : "hidden";
+        }
+        if (instaTextRef.current) {
+          instaTextRef.current.style.visibility = tp >= 0.725 ? "visible" : "hidden";
+        }
+
+        // Pure progress-derived 4.8 rating counter (never stuck after fast flick or refresh!)
+        if (revRatingNumRef.current) {
+          const rt = Math.max(0, Math.min(1, (tp - 0.23) / 0.12));
+          const text = (ratingEase(rt) * 4.8).toFixed(1);
+          if (text !== lastRatingText) {
+            lastRatingText = text;
+            revRatingNumRef.current.textContent = text;
+          }
+        }
+      };
 
       // Unified sticky track (1240svh -> 1140svh scrubbed scroll distance):
       // 0.000..0.075: Attractions resting & interactive (clock-dial intro plays on arrival)
@@ -319,50 +365,56 @@ export function ReviewsInstagramSection() {
           trigger: track,
           start: "top top",
           end: "bottom bottom",
-          scrub: 0.6,
+          scrub: 0.55,
           invalidateOnRefresh: true,
+        },
+        onUpdate: () => {
+          syncLayersFromProgress(tl.progress());
         },
       });
 
+      // Ensure timeline duration spans exactly 0..1 even with no tween ending past 1
+      tl.to({}, { duration: 1 }, 0);
+
       // =========================================================
-      // PHASE 0 -> 1 (0.075 -> 0.210): PART ATTRACTIONS + RISE PHONE
+      // PHASE 0 -> 1 (0.075 -> 0.210): RISE PHONE INTO PARTED CAROUSEL
+      // (Carousel split itself is driven deterministically from tl.progress() above!)
       // =========================================================
-      tl.to(
-        splitProxy,
-        {
-          val: 1,
-          duration: 0.115,
-          ease: "power2.inOut",
-          onUpdate: () => {
-            attractionsSplitRef.current?.(splitProxy.val);
-          },
-        },
-        0.075
-      );
-      tl.to(
+      tl.fromTo(
         phoneWrapperRef.current,
         {
+          scale: () => getDims().halfScale,
+          y: getEnterY,
+          x: 0,
+        },
+        {
+          scale: () => getDims().halfScale,
           y: () => getDims().halfY,
+          x: 0,
           duration: 0.1,
           ease: "power2.out",
+          immediateRender: true,
         },
         0.11
       );
-      tl.to(
+      tl.fromTo(
         revSidesWrapRef.current,
-        { opacity: 1, duration: 0.025, ease: "power2.out" },
+        { opacity: 0 },
+        { opacity: 1, duration: 0.025, ease: "power2.out", immediateRender: true },
         0.195
       );
 
       // =========================================================
       // BEAT 1 (0.210 -> 0.520, ~353svh): Scroll REAL reviews-strip.png from pixel 0 to very last review
       // =========================================================
-      tl.to(
+      tl.fromTo(
         reviewsScrollRef.current,
+        { y: 0 },
         {
           y: -REV_SCROLL_MAX,
           ease: "none",
           duration: 0.31,
+          immediateRender: true,
         },
         0.21
       );
@@ -370,46 +422,64 @@ export function ReviewsInstagramSection() {
       // Restrained side editorial reveals during Beat 1 (smooth, calm, slow ease-out)
       revLeftLinesRef.current.forEach((el, i) => {
         if (!el) return;
-        tl.to(el, { xPercent: 0, opacity: 1, duration: 0.05, ease: "power2.out" }, 0.215 + i * 0.016);
+        tl.fromTo(
+          el,
+          { xPercent: -18, opacity: 0 },
+          { xPercent: 0, opacity: 1, duration: 0.05, ease: "power2.out", immediateRender: true },
+          0.215 + i * 0.016
+        );
       });
       if (revRightHeadingRef.current) {
-        tl.to(revRightHeadingRef.current, { xPercent: 0, opacity: 1, duration: 0.055, ease: "power2.out" }, 0.22);
+        tl.fromTo(
+          revRightHeadingRef.current,
+          { xPercent: 18, opacity: 0 },
+          { xPercent: 0, opacity: 1, duration: 0.055, ease: "power2.out", immediateRender: true },
+          0.22
+        );
       }
       if (revMobileHeadRef.current) {
-        tl.to(revMobileHeadRef.current, { opacity: 1, y: 0, duration: 0.05, ease: "power2.out" }, 0.215);
+        tl.fromTo(
+          revMobileHeadRef.current,
+          { opacity: 0, y: 12 },
+          { opacity: 1, y: 0, duration: 0.05, ease: "power2.out", immediateRender: true },
+          0.215
+        );
       }
 
-      // 4.8 count-up & 5 stars filling one by one (zero setState)
-      tl.to(
-        ratingCounter,
-        {
-          val: 4.8,
-          duration: 0.12,
-          ease: "power2.out",
-          onUpdate: () => {
-            const text = ratingCounter.val.toFixed(1);
-            if (text !== lastRatingText && revRatingNumRef.current) {
-              lastRatingText = text;
-              revRatingNumRef.current.textContent = text;
-            }
-          },
-        },
-        0.23
-      );
       revStarRefs.current.forEach((el, i) => {
         if (!el) return;
-        tl.to(el, { opacity: 1, scale: 1, duration: 0.028, ease: "power2.out" }, 0.24 + i * 0.02);
+        tl.fromTo(
+          el,
+          { opacity: 0.2, scale: 0.85 },
+          { opacity: 1, scale: 1, duration: 0.028, ease: "power2.out", immediateRender: true },
+          0.24 + i * 0.02
+        );
       });
 
       // Right phrases lighting up one by one as reviews scroll
       revWordRefs.current.forEach((el, i) => {
         if (!el) return;
-        tl.to(el, { opacity: 1, duration: 0.04, ease: "power1.out" }, 0.265 + i * 0.052);
+        tl.fromTo(
+          el,
+          { opacity: 0.16 },
+          { opacity: 1, duration: 0.04, ease: "power1.out", immediateRender: true },
+          0.265 + i * 0.052
+        );
       });
 
       // Gentle differential vertical drift
-      tl.to(revLeftRef.current, { y: -22, ease: "none", duration: 0.285 }, 0.215);
-      tl.to(revRightRef.current, { y: 20, ease: "none", duration: 0.285 }, 0.215);
+      tl.fromTo(
+        revLeftRef.current,
+        { y: 20 },
+        { y: -22, ease: "none", duration: 0.285, immediateRender: true },
+        0.215
+      );
+      tl.fromTo(
+        revRightRef.current,
+        { y: -14 },
+        { y: 20, ease: "none", duration: 0.285, immediateRender: true },
+        0.215
+      );
 
       // Clean outward exit BEFORE the phone moves left (0.50 -> 0.54)
       tl.to(revLeftRef.current, { x: -48, opacity: 0, duration: 0.04, ease: "power2.in" }, 0.5);
@@ -421,12 +491,14 @@ export function ReviewsInstagramSection() {
       // =========================================================
       // BEAT 2 (0.54 -> 0.60): Zoom out to full phone (centered), bg turns white
       // =========================================================
-      tl.to(
+      tl.fromTo(
         whiteBgRef.current,
+        { opacity: 0 },
         {
           opacity: 1,
           duration: 0.06,
           ease: "power2.inOut",
+          immediateRender: true,
           onStart: () => {
             if (reviewsDragRef.current) {
               dragOffsetRef.current = 0;
@@ -647,7 +719,7 @@ export function ReviewsInstagramSection() {
         />
 
         {/* Layer 1: Live WebGL Attractions Carousel (splits cleanly left & right on scroll) */}
-        <div className="absolute inset-0 z-10">
+        <div ref={attractionsWrapRef} className="absolute inset-0 z-10">
           <AttractionsAtlasView splitRef={attractionsSplitRef} background="transparent" />
         </div>
 

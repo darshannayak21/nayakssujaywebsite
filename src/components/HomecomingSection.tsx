@@ -73,14 +73,14 @@ export function HomecomingSection({ onOpenDetailsPrompt }: HomecomingSectionProp
     };
   }, []);
 
-  // Fail-safe: guarantee the orange curtain NEVER stays stuck if scroll jumps or refreshes above sentinel
+  // Fail-safe: guarantee the orange curtain NEVER stays stuck if scroll jumps or reverses fast
   useEffect(() => {
     return subscribeScroll((y) => {
       if (!isActiveRef.current) return;
       const sentinel = sentinelRef.current;
       if (!sentinel) return;
       const top = sentinel.getBoundingClientRect().top;
-      if (y < window.innerHeight || top > window.innerHeight * 1.02) {
+      if (y < window.innerHeight || top > window.innerHeight * 0.98) {
         reverseFnRef.current?.();
       }
     });
@@ -389,17 +389,17 @@ export function HomecomingSection({ onOpenDetailsPrompt }: HomecomingSectionProp
             },
           });
 
-          // Smooth unhurried curtain drop & immediate simultaneous flower return to bottom-right
+          // Brisk clean curtain drop & immediate simultaneous flower return to bottom-right
           if (footerMetaRef.current) {
-            tl.to(footerMetaRef.current, { opacity: 0, y: 10, duration: 0.3, ease: "power2.in" }, 0);
+            tl.to(footerMetaRef.current, { opacity: 0, y: 10, duration: 0.22, ease: "power2.in" }, 0);
           }
           if (cornerBtn) {
-            tl.to(cornerBtn, { x: r.x, y: r.y, scale: r.scale, duration: 0.85, ease: "power3.inOut" }, 0);
+            tl.to(cornerBtn, { x: r.x, y: r.y, scale: r.scale, duration: 0.56, ease: "power3.inOut" }, 0);
           }
           if (cornerRotor) {
-            tl.to(cornerRotor, { rotate: restAngle, duration: 0.85, ease: "power3.inOut" }, 0);
+            tl.to(cornerRotor, { rotate: restAngle, duration: 0.56, ease: "power3.inOut" }, 0);
           }
-          tl.to(curtain, { yPercent: 100, duration: 0.9, ease: "power3.inOut" }, 0.08);
+          tl.to(curtain, { yPercent: 100, duration: 0.6, ease: "power3.inOut" }, 0.04);
           closeTl = tl;
         };
 

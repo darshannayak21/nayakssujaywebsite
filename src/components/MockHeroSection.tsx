@@ -38,19 +38,21 @@ export function MockHeroSection() {
   const [isMobileViewport, setIsMobileViewport] = useState<boolean | null>(null);
   const { subscribeScroll, prefersReducedMotion } = useSmoothScroll();
 
-  // Refresh ScrollTrigger cleanly if mobile browser URL bar changes viewport height
+  // Refresh ScrollTrigger only on real width changes (rotation), NOT mobile URL-bar height jitter
   useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
+    let lastW = window.innerWidth;
     let t = 0;
-    const onVvResize = () => {
+    const onResize = () => {
+      const nextW = window.innerWidth;
+      if (Math.abs(nextW - lastW) <= 1) return;
+      lastW = nextW;
       window.clearTimeout(t);
-      t = window.setTimeout(() => ScrollTrigger.refresh(), 140);
+      t = window.setTimeout(() => ScrollTrigger.refresh(), 160);
     };
-    vv.addEventListener("resize", onVvResize);
+    window.addEventListener("resize", onResize);
     return () => {
       window.clearTimeout(t);
-      vv.removeEventListener("resize", onVvResize);
+      window.removeEventListener("resize", onResize);
     };
   }, []);
 
