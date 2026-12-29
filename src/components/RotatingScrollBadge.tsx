@@ -14,8 +14,11 @@ export const CORNER_FLOWER_SMALL = 52;
  * crispness so growing it into The Homecoming lockup is RAZOR-SHARP (zero bitmap blur!).
  */
 export function getCornerFlowerRest() {
-  const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
-  const vh = typeof window !== "undefined" ? window.innerHeight : 900;
+  if (typeof window === "undefined") {
+    return { x: 1440 - 32 - 26 - 220, y: 900 - 32 - 26 - 220, scale: CORNER_FLOWER_SMALL / CORNER_FLOWER_NATIVE };
+  }
+  const vw = document.documentElement.clientWidth || window.innerWidth;
+  const vh = window.visualViewport?.height ?? document.documentElement.clientHeight ?? window.innerHeight;
   const offset = vw >= 768 ? 32 : 24;
   return {
     x: vw - offset - CORNER_FLOWER_SMALL / 2 - CORNER_FLOWER_NATIVE / 2,
@@ -48,7 +51,11 @@ export function RotatingScrollBadge() {
     };
     placeRest();
     window.addEventListener("resize", placeRest);
-    return () => window.removeEventListener("resize", placeRest);
+    window.visualViewport?.addEventListener("resize", placeRest);
+    return () => {
+      window.removeEventListener("resize", placeRest);
+      window.visualViewport?.removeEventListener("resize", placeRest);
+    };
   }, []);
 
   useEffect(() => {
@@ -140,7 +147,7 @@ export function RotatingScrollBadge() {
       }}
       className="rotating-scroll-badge fixed top-0 left-0 z-[60] flex origin-center items-center justify-center bg-transparent focus-visible:rounded-full focus-visible:outline-[#E3593C] will-change-transform"
     >
-      <div className="flex h-full w-full items-center justify-center transition-transform duration-200 hover:scale-110">
+      <div className="flex h-full w-full items-center justify-center transition-transform duration-200 md:hover:scale-110">
         <div
           ref={rotorRef}
           data-corner-flower-rotor

@@ -67,13 +67,13 @@ const PRELOAD_SRCS = [
  */
 function computePhoneScale(vw: number, vh: number) {
   if (vw < 768) {
-    const safeTop = 82;
+    const safeTop = 78;
     const availH = vh - safeTop - 16;
-    const fullScale = Math.min(0.62, (availH * 0.86) / 902);
-    const halfScale = Math.min(0.78, (vw * 0.86) / 430);
-    // Reserve exact vertical band for Instagram heading + subtitle + button so short phones never overlap
-    const textReserve = vh < 720 ? 206 : 236;
-    const igScale = Math.min(0.52, Math.max(0.32, (availH - textReserve) / 902));
+    const fullScale = Math.min(0.62, (availH * 0.84) / 902);
+    const halfScale = Math.min(0.76, (vw * 0.86) / 430);
+    // Reserve generous room below the iPhone (including shadow) so @nayaks_sujay flower NEVER touches the phone
+    const textReserve = vh < 720 ? 248 : 276;
+    const igScale = Math.min(0.46, Math.max(0.3, (availH - textReserve) / 902));
     // Keep Stage 1 top edge safely below mobile heading + rating (`top: 82px`, ~56px tall -> clear at 148px)
     const halfMinY = 152 - (vh - 902 * halfScale) / 2;
     return {
@@ -83,7 +83,7 @@ function computePhoneScale(vw: number, vh: number) {
       fullY: (safeTop - 16) / 2,
       igScale,
       igX: 0,
-      igY: safeTop + (902 * igScale) / 2 + 8 - vh / 2,
+      igY: safeTop + (902 * igScale) / 2 - vh / 2,
     };
   }
   const safeTop = 84;
@@ -216,10 +216,14 @@ export function ReviewsInstagramSection() {
       const track = trackRef.current;
       if (!track || prefersReducedMotion) return;
 
-      const getDims = () => computePhoneScale(window.innerWidth, window.innerHeight);
+      const getDims = () => {
+        const vw = window.innerWidth;
+        const stageH = stageRef.current?.clientHeight || window.innerHeight;
+        return computePhoneScale(vw, stageH);
+      };
       const getEnterY = () => {
-        const vh = window.innerHeight;
-        return (vh + 902 * getDims().halfScale) / 2 + 40;
+        const stageH = stageRef.current?.clientHeight || window.innerHeight;
+        return (stageH + 902 * getDims().halfScale) / 2 + 40;
       };
 
       // Initial deterministic state: Attractions intact, phone parked cleanly below viewport
@@ -1041,7 +1045,7 @@ export function ReviewsInstagramSection() {
         <div
           ref={instaTextRef}
           className={`z-20 flex flex-col will-change-transform ${isMobile
-            ? "absolute inset-x-5 bottom-[max(18px,env(safe-area-inset-bottom))] items-center text-center"
+            ? "absolute inset-x-5 bottom-[max(14px,env(safe-area-inset-bottom))] items-center text-center"
             : "absolute top-1/2 left-[52%] right-[12%] -translate-y-1/2 items-start text-left"
             }`}
         >

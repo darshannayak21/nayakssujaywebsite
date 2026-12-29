@@ -226,10 +226,103 @@ export function AmenitiesSection() {
       aria-label="Amenities at Nayak's Sujay"
       className="relative flex w-full items-center bg-[#FAF6F1] text-[#14110F] lg:min-h-[100svh]"
     >
-      <div className="mx-auto grid w-full max-w-[1520px] grid-cols-1 items-start gap-7 px-6 pt-22 pb-16 md:px-10 lg:grid-cols-12 lg:items-center lg:gap-14 lg:px-14 lg:pt-[112px] lg:pb-14 xl:gap-20">
-        {/* LEFT: Sticky compact photo on mobile so taps always reveal the wiping image; full tall frame on desktop */}
-        <div className="sticky top-[78px] z-10 -mx-6 bg-[#FAF6F1] px-6 pt-1 pb-3 md:-mx-10 md:px-10 lg:static lg:z-auto lg:col-span-5 lg:m-0 lg:bg-transparent lg:p-0">
-          <div className="relative aspect-[4/3] w-full max-h-[34svh] overflow-hidden bg-[#ECE5DC] lg:aspect-[4/5] lg:max-h-[calc(100svh-184px)]">
+      {/* ===================== MOBILE (< lg): CLEAN SINGLE-SCREEN EDITORIAL STACK ===================== */}
+      <div className="mx-auto flex w-full max-w-[680px] flex-col px-5 pt-22 pb-16 sm:px-8 lg:hidden">
+        <h2 className="font-serif text-[clamp(2.15rem,9vw,3rem)] font-light leading-[1.04] tracking-[-0.025em] text-[#14110F]">
+          Everything,{" "}
+          <span className="italic text-[#E3593C]">taken care of.</span>
+        </h2>
+
+        {/* Clean non-sticky photo directly below heading */}
+        <div className="relative mt-6 aspect-[16/10] w-full overflow-hidden bg-[#ECE5DC]">
+          <AnimatePresence mode="sync" initial={false}>
+            <motion.div
+              key={`mob-${activeItem.id}`}
+              initial={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : { clipPath: "inset(100% 0% 0% 0%)", scale: 1.05 }
+              }
+              animate={
+                prefersReducedMotion
+                  ? { opacity: 1 }
+                  : { clipPath: "inset(0% 0% 0% 0%)", scale: 1 }
+              }
+              exit={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0.4, scale: 0.99 }
+              }
+              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 will-change-[transform,clip-path,opacity]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activeItem.image}
+                alt={activeItem.imageAlt}
+                loading="eager"
+                decoding="async"
+                className="h-full w-full object-cover object-center"
+              />
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {/* Fixed-height active caption strip — zero layout shift when tapping or cycling */}
+        <div className="mt-4 min-h-[76px] border-b border-[#14110F]/14 pb-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="font-serif text-2xl font-light italic leading-tight text-[#E3593C]">
+              {activeItem.name}
+            </span>
+            {activeItem.note ? (
+              <span className="font-sans text-[9.5px] font-medium tracking-[0.18em] text-[#E3593C]/85 uppercase">
+                {activeItem.note}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-1.5 font-sans text-[13px] leading-snug text-[#14110F]/72">
+            {activeItem.line}
+          </p>
+        </div>
+
+        {/* Compact 2-column serif selector grid — all 10 amenities visible together */}
+        <div className="grid grid-cols-2 gap-x-5">
+          {items.map((item, idx) => {
+            const isActive = idx === activeIndex;
+            return (
+              <button
+                key={`mob-btn-${item.id}`}
+                type="button"
+                onClick={() => {
+                  pausedRef.current = true;
+                  setActiveIndex(idx);
+                }}
+                aria-pressed={isActive}
+                className="flex cursor-pointer flex-col items-start border-b border-[#14110F]/12 py-3 text-left focus-visible:outline-[#E3593C]"
+              >
+                <span
+                  className={`font-serif text-[17px] font-light leading-[1.15] transition-colors duration-300 sm:text-[19px] ${
+                    isActive ? "text-[#E3593C]" : "text-[#14110F]"
+                  }`}
+                >
+                  {item.name}
+                </span>
+                {item.note ? (
+                  <span className="mt-0.5 font-sans text-[8.5px] font-medium tracking-[0.14em] text-[#14110F]/48 uppercase">
+                    {item.note}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ===================== DESKTOP (>= lg): EXACT UNTOUCHED LAYOUT ===================== */}
+      <div className="mx-auto hidden w-full max-w-[1520px] grid-cols-12 items-center gap-14 px-14 pt-[112px] pb-14 lg:grid xl:gap-20">
+        {/* LEFT: One large tall photo with smooth upward curtain wipe */}
+        <div className="lg:col-span-5">
+          <div className="relative aspect-[4/5] w-full max-h-[calc(100svh-184px)] overflow-hidden bg-[#ECE5DC]">
             <AnimatePresence mode="sync" initial={false}>
               <motion.div
                 key={activeItem.id}

@@ -269,43 +269,54 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
       });
 
       mm.add("(max-width: 1023px)", () => {
-        if (leftStage) {
-          gsap.fromTo(
+        // Mobile: text on TOP, hotel BELOW — crisp full opacity (NO SplitText word-by-word reveal),
+        // WITH the same smooth LEFT/RIGHT parting transition and center "A Window to Murdeshwar" reveal.
+        if (introPin && leftStage && rightStage && centerReveal) {
+          gsap.set(leftStage, { xPercent: -34, opacity: 0, force3D: true });
+          gsap.set(rightStage, { xPercent: 34, opacity: 0, scale: 0.96, force3D: true });
+          gsap.set(centerReveal, { opacity: 0, scale: 0.94, y: 18, force3D: true });
+
+          const mobIntroTl = gsap.timeline({
+            scrollTrigger: {
+              trigger: introPin,
+              start: "top top",
+              end: "+=175%",
+              pin: true,
+              scrub: 0.5,
+              anticipatePin: 1,
+              invalidateOnRefresh: true,
+            },
+          });
+
+          // Slide IN: top text from LEFT, bottom hotel cutout from RIGHT
+          mobIntroTl.to(
             leftStage,
-            { opacity: 0, y: 18 },
-            {
-              opacity: 1,
-              y: 0,
-              duration: 0.75,
-              ease: "power3.out",
-              scrollTrigger: { trigger: leftStage, start: "top 86%", once: true },
-            }
+            { xPercent: 0, opacity: 1, duration: 0.28, ease: "power3.out" },
+            0
           );
-        }
-        if (rightStage) {
-          gsap.fromTo(
+          mobIntroTl.to(
             rightStage,
-            { opacity: 0, y: 22 },
-            {
-              opacity: 1,
-              y: 0,
-              duration: 0.8,
-              ease: "power3.out",
-              scrollTrigger: { trigger: rightStage, start: "top 88%", once: true },
-            }
+            { xPercent: 0, opacity: 1, scale: 1, duration: 0.28, ease: "power3.out" },
+            0
           );
-        }
-        if (centerReveal) {
-          gsap.fromTo(
+
+          // Hold briefly (0.28 -> 0.52) at full crisp readability, then part OUT LEFT / RIGHT
+          mobIntroTl.to(
+            leftStage,
+            { xPercent: -86, opacity: 0, duration: 0.28, ease: "sine.inOut" },
+            0.52
+          );
+          mobIntroTl.to(
+            rightStage,
+            { xPercent: 86, opacity: 0, scale: 0.97, duration: 0.28, ease: "sine.inOut" },
+            0.52
+          );
+
+          // Reveal "A Window to Murdeshwar" cleanly in the center gap
+          mobIntroTl.to(
             centerReveal,
-            { opacity: 0, y: 16 },
-            {
-              opacity: 1,
-              y: 0,
-              duration: 0.75,
-              ease: "power3.out",
-              scrollTrigger: { trigger: centerReveal, start: "top 88%", once: true },
-            }
+            { opacity: 1, scale: 1, y: 0, duration: 0.24, ease: "power3.out" },
+            0.62
           );
         }
       });
@@ -425,16 +436,16 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
       aria-labelledby="about-heading"
       className="relative w-full overflow-x-clip bg-[#FAF6F1] text-[#14110F]"
     >
-      {/* ===================== PART 1: STACKED ON MOBILE / PINNED SPLIT-PARTING ON DESKTOP ===================== */}
+      {/* ===================== PART 1: PINNED SPLIT-PARTING (STACKED ON MOBILE / SIDE-BY-SIDE ON DESKTOP) ===================== */}
       <div
         ref={introPinRef}
         className={`relative z-0 w-full overflow-hidden bg-[#FAF6F1] ${
           prefersReducedMotion
             ? "py-24"
-            : "flex flex-col pt-24 pb-8 lg:min-h-[100svh] lg:flex-row lg:items-center lg:justify-center lg:py-0"
+            : "flex min-h-[100svh] items-center justify-center"
         }`}
       >
-        <div className="relative mx-auto flex w-full max-w-[1440px] flex-col items-center justify-between gap-8 px-6 pt-2 pb-4 md:px-10 lg:flex-row lg:items-center lg:gap-16 lg:px-14 lg:pt-[96px] lg:pb-12 xl:gap-24">
+        <div className="relative mx-auto flex w-full max-w-[1440px] flex-col items-center justify-center gap-6 px-6 pt-20 pb-8 md:px-10 lg:flex-row lg:items-center lg:justify-between lg:gap-16 lg:px-14 lg:pt-[96px] lg:pb-12 xl:gap-24">
           {/* TOP (mobile) / LEFT (desktop): Manifesto text */}
           <div
             ref={leftStageRef}
@@ -488,13 +499,13 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
           </div>
         </div>
 
-        {/* Heading: calm stacked intro on mobile; emerges from center gap on desktop */}
+        {/* Heading: emerges smoothly from the center gap on both mobile & desktop */}
         <div
           ref={centerRevealRef}
           className={
             prefersReducedMotion
               ? "mx-auto mt-16 flex max-w-3xl flex-col items-center px-6 text-center"
-              : "mx-auto mt-10 mb-2 flex max-w-3xl flex-col items-center px-6 text-center will-change-[transform,opacity] lg:pointer-events-none lg:absolute lg:inset-0 lg:m-0 lg:max-w-none lg:justify-center"
+              : "pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center will-change-[transform,opacity]"
           }
         >
           <SujayFlower size={26} color="#E3593C" className="mb-4 lg:mb-5" />
@@ -511,7 +522,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
         className={`relative z-10 mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-10 px-6 pb-16 md:px-10 lg:grid-cols-12 lg:items-start lg:gap-16 lg:px-14 lg:pb-24 ${
           prefersReducedMotion
             ? "pt-4 lg:pt-8"
-            : "pt-4 lg:-mt-[30svh] lg:min-h-[215svh] lg:pt-0"
+            : "-mt-[24svh] pt-0 lg:-mt-[30svh] lg:min-h-[215svh]"
         }`}
       >
         {/* LEFT COLUMN: Sticky 9:16 petal-shaped video window playing both films */}

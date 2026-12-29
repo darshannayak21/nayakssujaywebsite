@@ -196,11 +196,12 @@ export function HomecomingSection({ onOpenDetailsPrompt }: HomecomingSectionProp
         let isActive = false;
 
         const onResizeWhileParked = () => {
-          if (!isActive || !cornerBtn || !activeTl || activeTl.progress() < 0.35) return;
+          if (!isActive || !cornerBtn || !activeTl || activeTl.progress() < 0.3) return;
           const target = measureLockedTarget();
           gsap.set(cornerBtn, { x: target.x, y: target.y, scale: target.scale });
         };
         window.addEventListener("resize", onResizeWhileParked);
+        window.visualViewport?.addEventListener("resize", onResizeWhileParked);
 
         const playSequence = () => {
           // Guard against premature firing before pin spacers finish measuring on mount
@@ -220,7 +221,6 @@ export function HomecomingSection({ onOpenDetailsPrompt }: HomecomingSectionProp
           }
 
           const rest = getCornerFlowerRest();
-          const target = measureLockedTarget();
           const startAngle = Number(cornerRotor?.dataset.angle || "0");
           const endAngle = Math.round(startAngle / 360) * 360 + 360;
 
@@ -252,11 +252,24 @@ export function HomecomingSection({ onOpenDetailsPrompt }: HomecomingSectionProp
             0
           );
 
-          // 1. (0.20 -> 1.70s): Exact same 440px vector flower curves smoothly into logo slot & spins 360° upright
+          // 1. (0.20 -> 1.70s): Exact same 440px vector flower glides in ONE unified curve into logo slot & spins 360° upright
           if (cornerBtn) {
-            tl.to(cornerBtn, { x: target.x, duration: 1.5, ease: "power2.inOut" }, 0.2);
-            tl.to(cornerBtn, { y: target.y, duration: 1.5, ease: "power3.out" }, 0.2);
-            tl.to(cornerBtn, { scale: target.scale, duration: 1.5, ease: "power3.out" }, 0.2);
+            tl.to(
+              cornerBtn,
+              {
+                x: () => measureLockedTarget().x,
+                y: () => measureLockedTarget().y,
+                scale: () => measureLockedTarget().scale,
+                duration: 1.5,
+                ease: "power3.inOut",
+                onComplete: () => {
+                  if (!isActive) return;
+                  const finalT = measureLockedTarget();
+                  gsap.set(cornerBtn, { x: finalT.x, y: finalT.y, scale: finalT.scale });
+                },
+              },
+              0.2
+            );
           }
           if (cornerRotor) {
             tl.fromTo(
@@ -406,6 +419,7 @@ export function HomecomingSection({ onOpenDetailsPrompt }: HomecomingSectionProp
           reverseFnRef.current = null;
           isActiveRef.current = false;
           window.removeEventListener("resize", onResizeWhileParked);
+          window.visualViewport?.removeEventListener("resize", onResizeWhileParked);
           st.kill();
           activeTl?.kill();
           closeTl?.kill();
@@ -439,7 +453,7 @@ export function HomecomingSection({ onOpenDetailsPrompt }: HomecomingSectionProp
         ref={curtainRef}
         aria-label="Nayak's Sujay — The Homecoming"
         style={{ visibility: "hidden", opacity: 0 }}
-        className="pointer-events-none fixed inset-0 z-50 flex h-[100svh] w-full flex-col items-center justify-center overflow-hidden bg-[#E3593C] text-[#FFFFFF] will-change-transform"
+        className="pointer-events-none fixed inset-0 z-50 flex w-full flex-col items-center justify-center overflow-hidden bg-[#E3593C] text-[#FFFFFF] will-change-transform"
       >
         {/* ===================== DESKTOP EXACT LOCKUP (1138 / 420) ===================== */}
         <div

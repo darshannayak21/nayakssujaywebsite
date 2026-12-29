@@ -38,6 +38,22 @@ export function MockHeroSection() {
   const [isMobileViewport, setIsMobileViewport] = useState<boolean | null>(null);
   const { subscribeScroll, prefersReducedMotion } = useSmoothScroll();
 
+  // Refresh ScrollTrigger cleanly if mobile browser URL bar changes viewport height
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let t = 0;
+    const onVvResize = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => ScrollTrigger.refresh(), 140);
+    };
+    vv.addEventListener("resize", onVvResize);
+    return () => {
+      window.clearTimeout(t);
+      vv.removeEventListener("resize", onVvResize);
+    };
+  }, []);
+
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
     const update = () => setIsMobileViewport(mq.matches);
@@ -224,6 +240,8 @@ export function MockHeroSection() {
           });
         }
 
+        gsap.set(flowerFixed, { xPercent: -50, yPercent: -50 });
+
         const flowerTl = gsap.timeline({
           scrollTrigger: {
             trigger: section,
@@ -275,19 +293,19 @@ export function MockHeroSection() {
       >
         <div
           ref={bgRef}
-          className="pointer-events-none absolute inset-0 will-change-transform"
+          className="pointer-events-none absolute inset-0 bg-[#0E0E0E] will-change-transform"
         >
-          {/* Responsive instant-paint poster (also serves reduced-motion users) */}
-          <picture className="block h-full w-full">
-            <source media="(max-width: 767px)" srcSet="/hero-hotel-mobile.jpg" />
-            <img
-              src="/hero-hotel.jpg"
-              alt="Nayak's Sujay hotel view"
-              className="h-full w-full object-cover object-center opacity-82"
-            />
-          </picture>
-          {/* Mount ONLY the matching viewport's video so neither device wastes bandwidth */}
-          {!prefersReducedMotion && isMobileViewport !== null ? (
+          {/* Never stack a separate poster behind a translucent video — prevents double-image ghosting */}
+          {prefersReducedMotion || isMobileViewport === null ? (
+            <picture className="block h-full w-full">
+              <source media="(max-width: 767px)" srcSet="/hero-hotel-mobile.jpg" />
+              <img
+                src="/hero-hotel.jpg"
+                alt="Nayak's Sujay hotel view"
+                className="h-full w-full object-cover object-center opacity-100"
+              />
+            </picture>
+          ) : (
             <video
               key={isMobileViewport ? "hero-mob" : "hero-desk"}
               ref={videoRef}
@@ -299,14 +317,14 @@ export function MockHeroSection() {
               playsInline
               preload="auto"
               aria-hidden="true"
-              className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
+              className="block h-full w-full object-cover object-center opacity-100"
             />
-          ) : null}
+          )}
           <div
             className="absolute inset-0"
             style={{
               background:
-                "linear-gradient(180deg, rgba(14,14,14,0.52) 0%, rgba(14,14,14,0.34) 50%, rgba(14,14,14,0.68) 100%)",
+                "linear-gradient(180deg, rgba(14,14,14,0.58) 0%, rgba(14,14,14,0.4) 50%, rgba(14,14,14,0.72) 100%)",
             }}
           />
         </div>
@@ -398,7 +416,7 @@ export function MockHeroSection() {
           data-handed-off="false"
           data-theme="light"
           aria-hidden="true"
-          className="pointer-events-none fixed top-0 left-0 z-50 h-[260px] w-[260px] -translate-x-1/2 -translate-y-1/2 will-change-transform"
+          className="pointer-events-none fixed top-0 left-0 z-50 h-[260px] w-[260px] will-change-transform"
         >
           <div
             ref={flowerSpinRef}
