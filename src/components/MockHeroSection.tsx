@@ -271,7 +271,7 @@ export function MockHeroSection() {
             x: () => measureEnd().x,
             y: () => measureEnd().y,
             scale: () => measureEnd().scale,
-            ease: "power2.out",
+            ease: "power1.inOut",
             duration: 1,
           },
           0
@@ -426,7 +426,7 @@ export function MockHeroSection() {
           data-handed-off="false"
           data-theme="light"
           aria-hidden="true"
-          className="pointer-events-none fixed top-0 left-0 z-50 h-[260px] w-[260px] will-change-transform"
+          className="pointer-events-none fixed top-0 left-0 z-[72] h-[260px] w-[260px] will-change-transform"
         >
           <div
             ref={flowerSpinRef}

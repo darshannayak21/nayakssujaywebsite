@@ -712,7 +712,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
             >
               <RollingStat value={26} label="Rooms" />
               <RollingStat value={2026} label="Opened" />
-              <RollingStat value={4} label="Room types" />
+              <RollingStat value={5} label="Room types" />
             </div>
 
             <div data-chapter-text className="mt-12">

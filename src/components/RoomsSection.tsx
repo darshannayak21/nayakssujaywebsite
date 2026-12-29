@@ -18,15 +18,33 @@ interface RoomsSectionProps {
   onSelectRoom?: (room: RoomData) => void;
 }
 
+const SLIDE_INTERVAL_MS = 4600;
+const SLIDE_EASE = [0.22, 1, 0.36, 1] as const;
+
+const photoSlideVariants = {
+  enter: (dir: number) => ({
+    x: dir > 0 ? "100%" : "-100%",
+    scale: 1.04,
+  }),
+  center: {
+    x: "0%",
+    scale: 1,
+    transition: { duration: 0.92, ease: SLIDE_EASE },
+  },
+  exit: (dir: number) => ({
+    x: dir > 0 ? "-100%" : "100%",
+    scale: 1.02,
+    transition: { duration: 0.92, ease: SLIDE_EASE },
+  }),
+};
+
 /**
- * ROOMS — Full-screen curtain slide, one room per screen, gentle snap.
- * - No doors, no arches, no 3D.
+ * ROOMS — Full-screen curtain slide between 5 rooms, with smooth horizontal photo sliding inside each room.
+ * - Real A/C Double Bed photos slide smoothly automatically and via swipe / hairline progress bars / arrows.
+ * - Ready out of the box for real photo sets of the remaining 3 rooms.
  * - Incoming room slides straight up over the previous room like a silk curtain.
- * - Previous photo drifts slowly upward and dims slightly via an opacity scrim.
- * - New photo settles smoothly from 1.08 to 1.0 scale.
- * - Title rises line by line, then guests, price, View details, and Book follow in a calm stagger.
- * - Bottom right: 4 thumbnails with room names and a filling #E3593C progress line; click to jump.
- * - "View details" expands cleanly into a full-screen gallery modal with keyboard nav and smooth close.
+ * - Bottom right: 5 thumbnails with room names and a filling #E3593C progress line; click to jump.
+ * - "View details" expands cleanly into a full-screen sliding gallery modal with keyboard nav.
  */
 export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -38,12 +56,85 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
   const metaRefs = useRef<(HTMLDivElement | null)[]>([]);
   const thumbBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const thumbFillRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const [activeRoomIdx, setActiveRoomIdx] = useState(0);
+  const [roomInView, setRoomInView] = useState(false);
+  const [slideState, setSlideState] = useState<{ idx: number; dir: number }[]>(() =>
+    SITE_CONFIG.rooms.map(() => ({ idx: 0, dir: 1 }))
+  );
+  const [sliderPaused, setSliderPaused] = useState(false);
 
   const [galleryRoom, setGalleryRoom] = useState<RoomData | null>(null);
   const [galleryIdx, setGalleryIdx] = useState(0);
+  const [galleryDir, setGalleryDir] = useState(1);
   const { lenis, scrollTo, prefersReducedMotion } = useSmoothScroll();
 
   const rooms = SITE_CONFIG.rooms;
+
+  const stepRoomSlide = (roomIdx: number, delta: number) => {
+    const total = rooms[roomIdx]?.gallery.length ?? 0;
+    if (total <= 1) return;
+    setSlideState((prev) =>
+      prev.map((s, i) =>
+        i === roomIdx
+          ? { idx: (s.idx + delta + total) % total, dir: delta >= 0 ? 1 : -1 }
+          : s
+      )
+    );
+  };
+
+  const goToRoomSlide = (roomIdx: number, targetIdx: number) => {
+    const total = rooms[roomIdx]?.gallery.length ?? 0;
+    if (total <= 1) return;
+    setSlideState((prev) =>
+      prev.map((s, i) => {
+        if (i !== roomIdx || s.idx === targetIdx) return s;
+        return { idx: targetIdx, dir: targetIdx > s.idx ? 1 : -1 };
+      })
+    );
+  };
+
+  const activeSlideIdx = slideState[activeRoomIdx]?.idx ?? 0;
+
+  // Pause auto-slide when Rooms is scrolled off-screen
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const io = new IntersectionObserver(
+      (entries) => setRoomInView(entries[0]?.isIntersecting ?? false),
+      { threshold: 0.05 }
+    );
+    io.observe(track);
+    return () => io.disconnect();
+  }, []);
+
+  // Auto-slide the active room's multiple photos smoothly (resets full timer after manual nav)
+  useEffect(() => {
+    if (prefersReducedMotion || !roomInView || galleryRoom || sliderPaused) return;
+    const activeTotal = rooms[activeRoomIdx]?.gallery.length ?? 0;
+    if (activeTotal <= 1) return;
+
+    const timer = window.setTimeout(() => {
+      setSlideState((prev) =>
+        prev.map((s, i) =>
+          i === activeRoomIdx
+            ? { idx: (s.idx + 1) % activeTotal, dir: 1 }
+            : s
+        )
+      );
+    }, SLIDE_INTERVAL_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    activeRoomIdx,
+    activeSlideIdx,
+    roomInView,
+    galleryRoom,
+    sliderPaused,
+    prefersReducedMotion,
+    rooms,
+  ]);
 
   // Pause Lenis scroll and enable keyboard arrows/Escape inside gallery modal
   useEffect(() => {
@@ -53,8 +144,10 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
       if (e.key === "Escape") {
         setGalleryRoom(null);
       } else if (e.key === "ArrowRight") {
+        setGalleryDir(1);
         setGalleryIdx((prev) => (prev + 1) % galleryRoom.gallery.length);
       } else if (e.key === "ArrowLeft") {
+        setGalleryDir(-1);
         setGalleryIdx(
           (prev) => (prev - 1 + galleryRoom.gallery.length) % galleryRoom.gallery.length
         );
@@ -81,6 +174,7 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
         const activeIdx = Math.min(count - 1, Math.round(scaled));
         if (activeIdx !== lastActive) {
           lastActive = activeIdx;
+          setActiveRoomIdx(activeIdx);
           thumbBtnRefs.current.forEach((btn, idx) => {
             if (btn) btn.dataset.active = idx === activeIdx ? "true" : "false";
           });
@@ -242,6 +336,7 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
   };
 
   const openGallery = (room: RoomData) => {
+    setGalleryDir(1);
     setGalleryIdx(0);
     setGalleryRoom(room);
   };
@@ -263,6 +358,7 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
               alt={room.imageAlt}
               fill
               loading="lazy"
+              quality={92}
               sizes="100vw"
               className="object-cover"
             />
@@ -306,7 +402,11 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
         <RoomGalleryModal
           room={galleryRoom}
           index={galleryIdx}
-          onChangeIndex={setGalleryIdx}
+          direction={galleryDir}
+          onChangeIndex={(nextIdx, dir) => {
+            setGalleryDir(dir);
+            setGalleryIdx(nextIdx);
+          }}
           onClose={() => setGalleryRoom(null)}
           onBook={(room) => {
             setGalleryRoom(null);
@@ -324,126 +424,270 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
       <div
         id="rooms"
         ref={trackRef}
-        className="relative h-[400svh] w-full bg-[#14110F]"
+        style={{ height: `${rooms.length * 100}svh` }}
+        className="relative w-full bg-[#14110F]"
       >
         <section
           className="sticky top-0 h-[100dvh] w-full overflow-hidden bg-[#14110F] text-[#FFFFFF]"
           aria-label="Rooms at Nayak's Sujay"
         >
-        {/* Stacked Full-Screen Curtain Rooms */}
-        {rooms.map((room, i) => (
-          <div
-            key={room.id}
-            ref={(el) => {
-              curtainRefs.current[i] = el;
-            }}
-            className="absolute inset-0 h-full w-full overflow-hidden will-change-transform"
-          >
-            {/* Full-bleed Room Photo */}
+        {/* Stacked Full-Screen Curtain Rooms (each room smoothly slides its own photos horizontally!) */}
+        {rooms.map((room, i) => {
+          const roomSlide = slideState[i] ?? { idx: 0, dir: 1 };
+          const activePhoto = room.gallery[roomSlide.idx] ?? {
+            src: room.image,
+            alt: room.imageAlt,
+            caption: "",
+          };
+          const hasMultiple = room.gallery.length > 1;
+          const isAutoPlaying =
+            hasMultiple &&
+            i === activeRoomIdx &&
+            roomInView &&
+            !galleryRoom &&
+            !sliderPaused &&
+            !prefersReducedMotion;
+          const nextPhoto = hasMultiple
+            ? room.gallery[(roomSlide.idx + 1) % room.gallery.length]
+            : null;
+          const prevPhoto =
+            hasMultiple && room.gallery.length > 2
+              ? room.gallery[
+                  (roomSlide.idx - 1 + room.gallery.length) % room.gallery.length
+                ]
+              : null;
+
+          return (
             <div
+              key={room.id}
               ref={(el) => {
-                photoRefs.current[i] = el;
+                curtainRefs.current[i] = el;
               }}
-              className="absolute inset-0 h-full w-full will-change-transform"
+              onPointerDown={(e) => {
+                if (!hasMultiple) return;
+                swipeStartRef.current = { x: e.clientX, y: e.clientY };
+              }}
+              onPointerCancel={() => {
+                swipeStartRef.current = null;
+              }}
+              onPointerUp={(e) => {
+                const start = swipeStartRef.current;
+                swipeStartRef.current = null;
+                if (!start || !hasMultiple) return;
+                const dx = e.clientX - start.x;
+                const dy = e.clientY - start.y;
+                // Only slide horizontally if clearly a horizontal swipe (never hijacks vertical room scroll)
+                if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                  stepRoomSlide(i, dx < 0 ? 1 : -1);
+                }
+              }}
+              className="absolute inset-0 h-full w-full overflow-hidden bg-[#14110F] will-change-transform touch-pan-y"
             >
-              <Image
-                src={room.image}
-                alt={room.imageAlt}
-                fill
-                loading={i === 0 ? "eager" : "lazy"}
-                sizes="100vw"
-                className="object-cover object-center"
-              />
-            </div>
-
-            {/* Soft permanent bottom-left legibility gradient */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  "linear-gradient(0deg, rgba(14,14,14,0.82) 0%, rgba(14,14,14,0.34) 40%, rgba(14,14,14,0.12) 100%)",
-              }}
-            />
-
-            {/* Outgoing dim overlay (pure opacity) */}
-            <div
-              ref={(el) => {
-                dimRefs.current[i] = el;
-              }}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[#0E0E0E] will-change-[opacity]"
-            />
-
-            {/* Always bottom-left room copy */}
-            <div className="relative z-10 flex h-full w-full flex-col justify-end px-5 pb-[118px] sm:px-6 sm:pb-32 md:px-12 md:pb-36 lg:px-16 lg:pb-14">
-              <div className="max-w-lg lg:max-w-[430px] xl:max-w-xl">
-                <h2
-                  ref={(el) => {
-                    titleRefs.current[i] = el;
-                  }}
-                  className="font-serif text-[clamp(2.05rem,8.4vw,2.9rem)] font-light leading-[1.0] tracking-[-0.025em] text-[#FFFFFF] md:text-[clamp(2.4rem,4.9vw,5rem)] md:leading-[0.98]"
-                >
-                  {room.name}
-                </h2>
-
-                <div
-                  ref={(el) => {
-                    metaRefs.current[i] = el;
-                  }}
-                  className="mt-5 flex flex-col gap-5 will-change-[transform,opacity]"
-                >
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                    <span className="inline-flex items-center gap-2 font-sans text-[11px] font-medium tracking-[0.2em] text-[#FFFFFF]/88 uppercase">
-                      <Users
-                        className="h-3.5 w-3.5 text-[#E3593C]"
-                        strokeWidth={1.7}
-                      />
-                      {room.capacity}
-                    </span>
-
-                    <span
-                      aria-hidden="true"
-                      className="hidden h-3 w-px bg-[#FFFFFF]/30 sm:block"
+              {/* Full-bleed Smooth Horizontal Photo Slider */}
+              <div
+                ref={(el) => {
+                  photoRefs.current[i] = el;
+                }}
+                className="absolute inset-0 h-full w-full overflow-hidden will-change-transform"
+              >
+                {/* Warm next/prev Next.js responsive image URLs so first slide never flashes blank */}
+                {roomInView && i === activeRoomIdx && nextPhoto ? (
+                  <Image
+                    src={nextPhoto.src}
+                    alt=""
+                    aria-hidden="true"
+                    fill
+                    loading="eager"
+                    quality={92}
+                    sizes="100vw"
+                    className="pointer-events-none object-cover object-center opacity-0"
+                    draggable={false}
+                  />
+                ) : null}
+                {roomInView && i === activeRoomIdx && prevPhoto ? (
+                  <Image
+                    src={prevPhoto.src}
+                    alt=""
+                    aria-hidden="true"
+                    fill
+                    loading="eager"
+                    quality={92}
+                    sizes="100vw"
+                    className="pointer-events-none object-cover object-center opacity-0"
+                    draggable={false}
+                  />
+                ) : null}
+                <AnimatePresence initial={false} custom={roomSlide.dir}>
+                  <motion.div
+                    key={`${room.id}-slide-${roomSlide.idx}`}
+                    custom={roomSlide.dir}
+                    variants={photoSlideVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    className="absolute inset-0 will-change-transform"
+                  >
+                    <Image
+                      src={activePhoto.src}
+                      alt={activePhoto.alt}
+                      fill
+                      loading={i === 0 ? "eager" : "lazy"}
+                      quality={92}
+                      sizes="100vw"
+                      className="object-cover object-center"
+                      draggable={false}
                     />
+                  </motion.div>
+                </AnimatePresence>
+              </div>
 
-                    <div className="flex items-baseline gap-2.5">
-                      <span className="font-serif text-3xl font-light italic leading-none text-[#FFFFFF] md:text-4xl">
-                        {room.price}
-                      </span>
-                      <span className="font-sans text-[10px] tracking-[0.2em] text-[#FFFFFF]/65 uppercase">
-                        {room.priceNote}
-                      </span>
+              {/* Soft permanent bottom-left legibility gradient */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    "linear-gradient(0deg, rgba(14,14,14,0.82) 0%, rgba(14,14,14,0.34) 40%, rgba(14,14,14,0.12) 100%)",
+                }}
+              />
+
+              {/* Outgoing dim overlay (pure opacity) */}
+              <div
+                ref={(el) => {
+                  dimRefs.current[i] = el;
+                }}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[#0E0E0E] will-change-[opacity]"
+              />
+
+              {/* Always bottom-left room copy + subtle photo slide bars/arrows */}
+              <div className="relative z-10 flex h-full w-full flex-col justify-end px-5 pb-[118px] sm:px-6 sm:pb-32 md:px-12 md:pb-36 lg:px-16 lg:pb-14">
+                <div className="max-w-lg lg:max-w-[430px] xl:max-w-xl">
+                  {hasMultiple ? (
+                    <div
+                      onMouseEnter={() => setSliderPaused(true)}
+                      onMouseLeave={() => setSliderPaused(false)}
+                      className="mb-4 flex items-center gap-3"
+                    >
+                      <div className="flex items-center gap-2">
+                        {room.gallery.map((g, gIdx) => {
+                          const isCurrent = gIdx === roomSlide.idx;
+                          return (
+                            <button
+                              key={`${room.id}-bar-${gIdx}`}
+                              type="button"
+                              onClick={() => goToRoomSlide(i, gIdx)}
+                              aria-label={`View photo ${gIdx + 1} of ${room.name}`}
+                              className="group/bar cursor-pointer py-2 focus-visible:outline-[#E3593C]"
+                            >
+                              <span className="relative block h-[2px] w-7 overflow-hidden rounded-full bg-[#FFFFFF]/28 sm:w-9">
+                                {isCurrent ? (
+                                  <motion.span
+                                    key={`${room.id}-fill-${roomSlide.idx}-${isAutoPlaying}`}
+                                    initial={{ scaleX: isAutoPlaying ? 0 : 1 }}
+                                    animate={{ scaleX: 1 }}
+                                    transition={
+                                      isAutoPlaying
+                                        ? { duration: SLIDE_INTERVAL_MS / 1000, ease: "linear" }
+                                        : { duration: 0.2 }
+                                    }
+                                    className="block h-full w-full origin-left bg-[#E3593C] will-change-transform"
+                                  />
+                                ) : null}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => stepRoomSlide(i, -1)}
+                          aria-label={`Previous photo of ${room.name}`}
+                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#FFFFFF]/28 bg-[#0E0E0E]/35 text-[#FFFFFF]/88 backdrop-blur-sm transition-colors hover:border-[#E3593C] hover:bg-[#E3593C] hover:text-[#FFFFFF]"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => stepRoomSlide(i, 1)}
+                          aria-label={`Next photo of ${room.name}`}
+                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#FFFFFF]/28 bg-[#0E0E0E]/35 text-[#FFFFFF]/88 backdrop-blur-sm transition-colors hover:border-[#E3593C] hover:bg-[#E3593C] hover:text-[#FFFFFF]"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  ) : null}
 
-                  <div className="flex flex-wrap items-center gap-5">
-                    <MagneticButton
-                      variant="orange"
-                      size="md"
-                      onClick={() => onSelectRoom?.(room)}
-                    >
-                      Book
-                    </MagneticButton>
+                  <h2
+                    ref={(el) => {
+                      titleRefs.current[i] = el;
+                    }}
+                    className="font-serif text-[clamp(2.05rem,8.4vw,2.9rem)] font-light leading-[1.0] tracking-[-0.025em] text-[#FFFFFF] md:text-[clamp(2.4rem,4.9vw,5rem)] md:leading-[0.98]"
+                  >
+                    {room.name}
+                  </h2>
 
-                    <button
-                      type="button"
-                      onClick={() => openGallery(room)}
-                      className="cursor-pointer border-b border-[#FFFFFF]/55 pb-1 font-sans text-[11px] font-medium tracking-[0.22em] text-[#FFFFFF] uppercase transition-colors duration-300 hover:border-[#E3593C] hover:text-[#E3593C] focus-visible:outline-[#E3593C]"
-                    >
-                      View details
-                    </button>
+                  <div
+                    ref={(el) => {
+                      metaRefs.current[i] = el;
+                    }}
+                    className="mt-5 flex flex-col gap-5 will-change-[transform,opacity]"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                      <span className="inline-flex items-center gap-2 font-sans text-[11px] font-medium tracking-[0.2em] text-[#FFFFFF]/88 uppercase">
+                        <Users
+                          className="h-3.5 w-3.5 text-[#E3593C]"
+                          strokeWidth={1.7}
+                        />
+                        {room.capacity}
+                      </span>
+
+                      <span
+                        aria-hidden="true"
+                        className="hidden h-3 w-px bg-[#FFFFFF]/30 sm:block"
+                      />
+
+                      <div className="flex items-baseline gap-2.5">
+                        <span className="font-serif text-3xl font-light italic leading-none text-[#FFFFFF] md:text-4xl">
+                          {room.price}
+                        </span>
+                        <span className="font-sans text-[10px] tracking-[0.2em] text-[#FFFFFF]/65 uppercase">
+                          {room.priceNote}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-5">
+                      <MagneticButton
+                        variant="orange"
+                        size="md"
+                        onClick={() => onSelectRoom?.(room)}
+                      >
+                        Book
+                      </MagneticButton>
+
+                      <button
+                        type="button"
+                        onClick={() => openGallery(room)}
+                        className="cursor-pointer border-b border-[#FFFFFF]/55 pb-1 font-sans text-[11px] font-medium tracking-[0.22em] text-[#FFFFFF] uppercase transition-colors duration-300 hover:border-[#E3593C] hover:text-[#E3593C] focus-visible:outline-[#E3593C]"
+                      >
+                        View details
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
-        {/* Bottom-right: 4 small thumbnails with room names & filling orange line */}
+        {/* Bottom-right: room thumbnails with names & filling orange line */}
         <nav
           aria-label="Room thumbnails"
-          className="absolute right-[84px] bottom-[max(20px,env(safe-area-inset-bottom))] left-5 z-40 grid grid-cols-4 gap-1.5 sm:right-24 sm:bottom-6 sm:left-6 sm:gap-2 md:right-28 md:left-12 md:gap-3 lg:bottom-12 lg:left-auto lg:flex"
+          className="absolute right-[84px] bottom-[max(20px,env(safe-area-inset-bottom))] left-5 z-40 grid grid-cols-5 gap-1.5 sm:right-24 sm:bottom-6 sm:left-6 sm:gap-2 md:right-28 md:left-12 md:gap-2.5 lg:bottom-12 lg:left-auto lg:flex"
         >
           {rooms.map((room, i) => (
             <button
@@ -455,7 +699,7 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
               type="button"
               onClick={() => jumpToRoom(i)}
               aria-label={`Jump to ${room.name}`}
-              className="group/thumb relative flex cursor-pointer flex-col items-start text-left focus-visible:outline-[#E3593C] lg:w-[86px] xl:w-[116px]"
+              className="group/thumb relative flex cursor-pointer flex-col items-start text-left focus-visible:outline-[#E3593C] lg:w-[74px] xl:w-[100px]"
             >
               <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#1D1917] opacity-65 transition-opacity duration-300 group-hover/thumb:opacity-95 group-data-[active=true]/thumb:opacity-100">
                 <Image
@@ -494,7 +738,11 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
       <RoomGalleryModal
         room={galleryRoom}
         index={galleryIdx}
-        onChangeIndex={setGalleryIdx}
+        direction={galleryDir}
+        onChangeIndex={(nextIdx, dir) => {
+          setGalleryDir(dir);
+          setGalleryIdx(nextIdx);
+        }}
         onClose={() => setGalleryRoom(null)}
         onBook={(room) => {
           setGalleryRoom(null);
@@ -508,7 +756,8 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
 interface RoomGalleryModalProps {
   room: RoomData | null;
   index: number;
-  onChangeIndex: (idx: number) => void;
+  direction: number;
+  onChangeIndex: (idx: number, dir: number) => void;
   onClose: () => void;
   onBook: (room: RoomData) => void;
 }
@@ -516,6 +765,7 @@ interface RoomGalleryModalProps {
 function RoomGalleryModal({
   room,
   index,
+  direction,
   onChangeIndex,
   onClose,
   onBook,
@@ -553,21 +803,23 @@ function RoomGalleryModal({
               <X className="h-4 w-4" />
             </button>
 
-            {/* Gallery Stage */}
+            {/* Gallery Stage (smooth horizontal slide!) */}
             <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0E0E0E] lg:col-span-8 lg:aspect-auto lg:min-h-[640px]">
-              <AnimatePresence mode="wait" initial={false}>
+              <AnimatePresence initial={false} custom={direction}>
                 <motion.div
                   key={`${room.id}-${index}`}
-                  initial={{ opacity: 0, scale: 1.04 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.99 }}
-                  transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute inset-0"
+                  custom={direction}
+                  variants={photoSlideVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  className="absolute inset-0 will-change-transform"
                 >
                   <Image
                     src={room.gallery[index]?.src ?? room.image}
                     alt={room.gallery[index]?.alt ?? room.imageAlt}
                     fill
+                    quality={92}
                     sizes="(max-width: 1024px) 100vw, 66vw"
                     className="object-cover"
                   />
@@ -585,7 +837,8 @@ function RoomGalleryModal({
                     type="button"
                     onClick={() =>
                       onChangeIndex(
-                        (index - 1 + room.gallery.length) % room.gallery.length
+                        (index - 1 + room.gallery.length) % room.gallery.length,
+                        -1
                       )
                     }
                     aria-label="Previous photo"
@@ -596,7 +849,7 @@ function RoomGalleryModal({
                   <button
                     type="button"
                     onClick={() =>
-                      onChangeIndex((index + 1) % room.gallery.length)
+                      onChangeIndex((index + 1) % room.gallery.length, 1)
                     }
                     aria-label="Next photo"
                     className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#FFFFFF]/25 bg-[#0E0E0E]/55 text-[#FFFFFF] transition-colors hover:border-[#E3593C] hover:bg-[#E3593C]"
@@ -649,7 +902,7 @@ function RoomGalleryModal({
                     <button
                       key={g.src + gIdx}
                       type="button"
-                      onClick={() => onChangeIndex(gIdx)}
+                      onClick={() => onChangeIndex(gIdx, gIdx > index ? 1 : -1)}
                       aria-label={`View photo ${gIdx + 1}`}
                       className={`relative aspect-[16/10] cursor-pointer overflow-hidden border transition-opacity ${
                         gIdx === index
