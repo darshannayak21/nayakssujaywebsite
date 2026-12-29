@@ -707,7 +707,7 @@ export function ReviewsInstagramSection() {
 
       <section
         ref={stageRef}
-        className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#0E0E0E]"
+        className="sticky top-0 h-[100dvh] w-full overflow-hidden bg-[#0E0E0E]"
         aria-label="Nearby Attractions, Google Reviews, and Instagram Showcase"
       >
         {/* Opacity-only white background fade */}

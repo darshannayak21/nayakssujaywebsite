@@ -155,7 +155,7 @@ export function AttractionsAtlasView({
         bend={0.44}
         background={background}
         ink="#FFFFFF"
-        height="100svh"
+        height={splitRef ? "100%" : "100dvh"}
         splitRef={splitRef}
       />
     </div>

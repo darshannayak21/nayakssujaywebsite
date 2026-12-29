@@ -29,7 +29,7 @@ interface RoomsSectionProps {
  * - "View details" expands cleanly into a full-screen gallery modal with keyboard nav and smooth close.
  */
 export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
-  const sectionRef = useRef<HTMLElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const stRef = useRef<ScrollTrigger | null>(null);
   const curtainRefs = useRef<(HTMLDivElement | null)[]>([]);
   const photoRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -69,8 +69,8 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
 
   useGSAP(
     () => {
-      const section = sectionRef.current;
-      if (!section || prefersReducedMotion) return;
+      const track = trackRef.current;
+      if (!track || prefersReducedMotion) return;
 
       const count = rooms.length;
       const segments = count - 1; // 3 curtain slides = ~4 screens total
@@ -143,12 +143,10 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
 
       const tl = gsap.timeline({
         scrollTrigger: {
-          trigger: section,
+          trigger: track,
           start: "top top",
-          end: `+=${segments * 100}%`,
-          pin: true,
+          end: "bottom bottom",
           scrub: 0.7,
-          anticipatePin: 1,
           invalidateOnRefresh: true,
           snap: {
             snapTo: Array.from({ length: count }, (_, idx) => idx / segments),
@@ -233,7 +231,7 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
         }
       }
     },
-    { scope: sectionRef, dependencies: [prefersReducedMotion] }
+    { scope: trackRef, dependencies: [prefersReducedMotion] }
   );
 
   const jumpToRoom = (index: number) => {
@@ -321,12 +319,17 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
 
   return (
     <>
-      <section
+      {/* Native sticky track with dynamic viewport height (h-[100dvh]):
+          prevents GSAP pin from freezing a short mobile svh height that leaves white bars when the URL bar collapses */}
+      <div
         id="rooms"
-        ref={sectionRef}
-        className="relative h-[100svh] w-full overflow-hidden bg-[#14110F] text-[#FFFFFF]"
-        aria-label="Rooms at Nayak's Sujay"
+        ref={trackRef}
+        className="relative h-[400svh] w-full bg-[#14110F]"
       >
+        <section
+          className="sticky top-0 h-[100dvh] w-full overflow-hidden bg-[#14110F] text-[#FFFFFF]"
+          aria-label="Rooms at Nayak's Sujay"
+        >
         {/* Stacked Full-Screen Curtain Rooms */}
         {rooms.map((room, i) => (
           <div
@@ -484,7 +487,8 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
             </button>
           ))}
         </nav>
-      </section>
+        </section>
+      </div>
 
       {/* Smooth expanding room details & photo gallery */}
       <RoomGalleryModal
