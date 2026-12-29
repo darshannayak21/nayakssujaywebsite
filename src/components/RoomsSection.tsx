@@ -425,7 +425,7 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
         id="rooms"
         ref={trackRef}
         style={{ height: `${rooms.length * 100}svh` }}
-        className="relative w-full bg-[#14110F]"
+        className="relative z-[35] -mt-[48dvh] w-full bg-[#14110F]"
       >
         <section
           className="sticky top-0 h-[100dvh] w-full overflow-hidden bg-[#14110F] text-[#FFFFFF]"
