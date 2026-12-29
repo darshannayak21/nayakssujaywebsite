@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+:root {
+  --vermilion: #E3593C;
+  --obsidian: #0E0E0E;
+  --chalk: #FFFFFF;
+}
+
+@theme inline {
+  --color-vermilion: #E3593C;
+  --color-obsidian: #0E0E0E;
+  --color-chalk: #FFFFFF;
+  --font-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+html {
+  background-color: var(--chalk);
+  color: var(--obsidian);
+  scroll-behavior: auto;
+}
+
+/* Smooth custom cursor only on capable fine-pointer desktops */
+@media (hover: hover) and (pointer: fine) {
+  body.has-custom-cursor,
+  body.has-custom-cursor a,
+  body.has-custom-cursor button,
+  body.has-custom-cursor [data-cursor] {
+    cursor: none !important;
+  }
+}
+
+/* Subtle architectural editorial scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--obsidian);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--vermilion);
+  border-radius: 9999px;
+}
+
+/* High-contrast accessible focus ring matching the 3-color palette */
+:focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: 3px;
+}
+
+/* Logo-petal geometry derived from sujay-flower.svg (two opposite rounded, two sharp) */
+.frame-petal-tr-bl {
+  border-radius: 0 42% 0 42%;
+}
+
+.frame-petal-tl-br {
+  border-radius: 42% 0 42% 0;
+}
+
+/* Subtle hairline editorial grid backdrop option */
+.editorial-grid-light {
+  background-image: linear-gradient(
+    to right,
+    rgba(14, 14, 14, 0.045) 1px,
+    transparent 1px
+  );
+  background-size: calc(100% / 12) 100%;
+}
+
+/* Keyframe for gentle petal rotation */
+@keyframes slow-petal-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-petal-slow {
+  animation: slow-petal-spin 36s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-petal-slow {
+    animation: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Dual-layer magnetic button fill circle */
+.magnetic-fill-circle {
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.55s cubic-bezier(0.19, 1, 0.22, 1);
+  will-change: transform;
+}
+
+.group\/mag:hover .magnetic-fill-circle,
+.group\/mag:focus-visible .magnetic-fill-circle {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* Dual-layer text roll inside magnetic buttons */
+.magnetic-roll-track {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.45s cubic-bezier(0.19, 1, 0.22, 1);
+  will-change: transform;
+}
+
+.group\/mag:hover .magnetic-roll-track,
+.group\/mag:focus-visible .magnetic-roll-track {
+  transform: translateY(-50%);
+}
+
+/* Diagonal arrow motion */
+.magnetic-arrow-in {
+  transform: translate(-110%, 110%);
+  transition: transform 0.45s cubic-bezier(0.19, 1, 0.22, 1);
+}
+.magnetic-arrow-out {
+  transform: translate(0, 0);
+  transition: transform 0.45s cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.group\/mag:hover .magnetic-arrow-out,
+.group\/mag:focus-visible .magnetic-arrow-out {
+  transform: translate(110%, -110%);
+}
+
+.group\/mag:hover .magnetic-arrow-in,
+.group\/mag:focus-visible .magnetic-arrow-in {
+  transform: translate(0, 0);
+}
+
+/* Phone ringing icon subtle hover wiggle */
+@keyframes phone-ring {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(-14deg); }
+  40% { transform: rotate(14deg); }
+  60% { transform: rotate(-10deg); }
+  80% { transform: rotate(10deg); }
+}
+
+.group\/phone:hover .animate-phone-ring {
+  animation: phone-ring 0.65s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group\/phone:hover .animate-phone-ring {
+    animation: none;
+  }
+}
+
+/* Hide bottom-right floating flower button when pointer is over the iPhone */
+body[data-over-phone="true"] .rotating-scroll-badge {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* SplitText line clip helper */
+.split-line-mask {
+  overflow: hidden;
+}
+
+/* Lenis recommended rules */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
