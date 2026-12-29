@@ -206,17 +206,39 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
             });
           });
 
-          // Deterministic starting positions: left text off left, hotel cutout off right, center heading hidden
-          gsap.set(leftStage, { xPercent: -30, opacity: 0, force3D: true });
-          gsap.set(rightStage, { xPercent: 32, opacity: 0, scale: 0.96, force3D: true });
+          // Deterministic starting state for reveal words & center heading
           gsap.set(allWords, { opacity: 0.16 });
           gsap.set(centerReveal, { opacity: 0, scale: 0.94, y: 20, force3D: true });
+
+          // PRE-PIN ENTRANCE: Text glides from LEFT and hotel cutout glides from RIGHT
+          // as soon as About enters view, so the screen is NEVER empty when arriving!
+          const preEnterTl = gsap.timeline({
+            scrollTrigger: {
+              trigger: introPin,
+              start: "top 45%",
+              end: "top top",
+              scrub: 0.45,
+              invalidateOnRefresh: true,
+            },
+          });
+          preEnterTl.fromTo(
+            leftStage,
+            { xPercent: -26, opacity: 0, force3D: true },
+            { xPercent: 0, opacity: 1, duration: 1, ease: "power2.out" },
+            0
+          );
+          preEnterTl.fromTo(
+            rightStage,
+            { xPercent: 28, opacity: 0, scale: 0.96, force3D: true },
+            { xPercent: 0, opacity: 1, scale: 1, duration: 1, ease: "power2.out" },
+            0
+          );
 
           const introTl = gsap.timeline({
             scrollTrigger: {
               trigger: introPin,
               start: "top top",
-              end: "+=230%",
+              end: "+=210%",
               pin: true,
               scrub: 0.55,
               anticipatePin: 1,
@@ -224,46 +246,34 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
             },
           });
 
-          // BEAT 1 (0.00 -> 0.24): Text glides smoothly from LEFT, hotel cutout glides smoothly from RIGHT
-          introTl.to(
-            leftStage,
-            { xPercent: 0, opacity: 1, duration: 0.24, ease: "power3.out" },
-            0
-          );
-          introTl.to(
-            rightStage,
-            { xPercent: 0, opacity: 1, scale: 1, duration: 0.24, ease: "power3.out" },
-            0
-          );
-
-          // BEAT 2 (0.14 -> 0.50): Word-by-word elegant scroll text reveal across the left manifesto
-          const wordSpan = 0.36;
+          // BEAT 1 (0.00 -> 0.42): Word-by-word elegant scroll text reveal across the left manifesto
+          const wordSpan = 0.42;
           const wordStep = wordSpan / Math.max(1, allWords.length);
           allWords.forEach((word, idx) => {
             introTl.to(
               word,
               { opacity: 1, duration: wordStep * 2.2, ease: "none" },
-              0.14 + idx * wordStep * 0.85
+              idx * wordStep * 0.85
             );
           });
 
-          // BEAT 3 (0.54 -> 0.78): Ultra-smooth symmetric parting exit — finishes cleanly before windowArea rises
+          // BEAT 2 (0.48 -> 0.74): Ultra-smooth symmetric parting exit — finishes cleanly before windowArea rises
           introTl.to(
             leftStage,
-            { xPercent: -78, opacity: 0, duration: 0.24, ease: "sine.inOut" },
-            0.54
+            { xPercent: -78, opacity: 0, duration: 0.26, ease: "sine.inOut" },
+            0.48
           );
           introTl.to(
             rightStage,
-            { xPercent: 78, opacity: 0, scale: 0.97, duration: 0.24, ease: "sine.inOut" },
-            0.54
+            { xPercent: 78, opacity: 0, scale: 0.97, duration: 0.26, ease: "sine.inOut" },
+            0.48
           );
 
-          // BEAT 4 (0.64 -> 0.85): "A Window to Murdeshwar" emerges smoothly from the center gap
+          // BEAT 3 (0.58 -> 0.82): "A Window to Murdeshwar" emerges smoothly from the center gap
           introTl.to(
             centerReveal,
-            { opacity: 1, scale: 1, y: 0, duration: 0.21, ease: "power3.out" },
-            0.64
+            { opacity: 1, scale: 1, y: 0, duration: 0.24, ease: "power3.out" },
+            0.58
           );
         }
       });
@@ -272,15 +282,36 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
         // Mobile: text on TOP, hotel BELOW — crisp full opacity (NO SplitText word-by-word reveal),
         // WITH the same smooth LEFT/RIGHT parting transition and center "A Window to Murdeshwar" reveal.
         if (introPin && leftStage && rightStage && centerReveal) {
-          gsap.set(leftStage, { xPercent: -34, opacity: 0, force3D: true });
-          gsap.set(rightStage, { xPercent: 34, opacity: 0, scale: 0.96, force3D: true });
           gsap.set(centerReveal, { opacity: 0, scale: 0.94, y: 18, force3D: true });
+
+          // PRE-PIN ENTRANCE on mobile too: top text & bottom hotel glide in as About enters view
+          const mobPreEnterTl = gsap.timeline({
+            scrollTrigger: {
+              trigger: introPin,
+              start: "top 45%",
+              end: "top top",
+              scrub: 0.45,
+              invalidateOnRefresh: true,
+            },
+          });
+          mobPreEnterTl.fromTo(
+            leftStage,
+            { xPercent: -28, opacity: 0, force3D: true },
+            { xPercent: 0, opacity: 1, duration: 1, ease: "power2.out" },
+            0
+          );
+          mobPreEnterTl.fromTo(
+            rightStage,
+            { xPercent: 28, opacity: 0, scale: 0.96, force3D: true },
+            { xPercent: 0, opacity: 1, scale: 1, duration: 1, ease: "power2.out" },
+            0
+          );
 
           const mobIntroTl = gsap.timeline({
             scrollTrigger: {
               trigger: introPin,
               start: "top top",
-              end: "+=175%",
+              end: "+=155%",
               pin: true,
               scrub: 0.5,
               anticipatePin: 1,
@@ -288,35 +319,23 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
             },
           });
 
-          // Slide IN: top text from LEFT, bottom hotel cutout from RIGHT
+          // Hold briefly (0.00 -> 0.34) at full crisp readability, then part OUT LEFT / RIGHT
           mobIntroTl.to(
             leftStage,
-            { xPercent: 0, opacity: 1, duration: 0.28, ease: "power3.out" },
-            0
+            { xPercent: -86, opacity: 0, duration: 0.32, ease: "sine.inOut" },
+            0.34
           );
           mobIntroTl.to(
             rightStage,
-            { xPercent: 0, opacity: 1, scale: 1, duration: 0.28, ease: "power3.out" },
-            0
-          );
-
-          // Hold briefly (0.28 -> 0.52) at full crisp readability, then part OUT LEFT / RIGHT
-          mobIntroTl.to(
-            leftStage,
-            { xPercent: -86, opacity: 0, duration: 0.28, ease: "sine.inOut" },
-            0.52
-          );
-          mobIntroTl.to(
-            rightStage,
-            { xPercent: 86, opacity: 0, scale: 0.97, duration: 0.28, ease: "sine.inOut" },
-            0.52
+            { xPercent: 86, opacity: 0, scale: 0.97, duration: 0.32, ease: "sine.inOut" },
+            0.34
           );
 
           // Reveal "A Window to Murdeshwar" cleanly in the center gap
           mobIntroTl.to(
             centerReveal,
-            { opacity: 1, scale: 1, y: 0, duration: 0.24, ease: "power3.out" },
-            0.62
+            { opacity: 1, scale: 1, y: 0, duration: 0.28, ease: "power3.out" },
+            0.48
           );
         }
       });

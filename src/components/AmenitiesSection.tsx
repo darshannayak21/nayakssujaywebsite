@@ -310,14 +310,14 @@ export function AmenitiesSection() {
         const maxLeadDist = orbitEnd + (n - 1) * stepArc + quarterArc + exitTailDist;
 
         // Cream cross-dissolve veil over About's "Your stay"
-        section.style.pointerEvents = tp >= 0.08 && tp <= 0.9 ? "auto" : "none";
-        const veilAlpha = crossEase(Math.max(0, Math.min(1, tp / 0.12)));
+        section.style.pointerEvents = tp >= 0.06 && tp <= 0.9 ? "auto" : "none";
+        const veilAlpha = crossEase(Math.max(0, Math.min(1, tp / 0.11)));
         if (creamVeilRef.current) {
           creamVeilRef.current.style.opacity = veilAlpha.toFixed(3);
         }
 
         // Gentle enter & exit fade for stage, glow, and center AMENITIES copy
-        const inReveal = floatEase(Math.max(0, Math.min(1, (tp - 0.06) / 0.12)));
+        const inReveal = floatEase(Math.max(0, Math.min(1, (tp - 0.04) / 0.11)));
         const outFade = 1 - crossEase(Math.max(0, Math.min(1, (tp - 0.8) / 0.15)));
         const textAlpha = Math.min(inReveal, outFade);
 
@@ -335,7 +335,7 @@ export function AmenitiesSection() {
         }
 
         // Single continuous ribbon position derived strictly from scroll progress
-        const moveT = motionEase(Math.max(0, Math.min(1, (tp - 0.08) / 0.9)));
+        const moveT = motionEase(Math.max(0, Math.min(1, (tp - 0.06) / 0.91)));
         const leadDist = moveT * maxLeadDist;
 
         iconNodeRefs.current.forEach((node, i) => {
