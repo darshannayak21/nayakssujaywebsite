@@ -32,6 +32,7 @@ export function MockHeroSection() {
 
   const mobSlotRef = useRef<HTMLDivElement>(null);
   const mobWordmarkRef = useRef<HTMLDivElement>(null);
+  const mobWordmarkInnerRef = useRef<HTMLDivElement>(null);
 
   const flowerLockupRef = useRef<HTMLDivElement>(null);
   const flowerSpinRef = useRef<HTMLDivElement>(null);
@@ -181,9 +182,9 @@ export function MockHeroSection() {
             );
         }
 
-        if (!isDesktop && wordmark) {
+        if (!isDesktop && mobWordmarkInnerRef.current) {
           introTl.fromTo(
-            wordmark,
+            mobWordmarkInnerRef.current,
             { opacity: 0, y: 14 },
             { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" },
             0.22
@@ -229,17 +230,22 @@ export function MockHeroSection() {
         // Keep fixed flying flower rendered at crisp 260px native vector box (scaled to match exact slot!)
         const fadeTargets = [divider, wordmark].filter(Boolean);
         if (fadeTargets.length) {
-          gsap.to(fadeTargets, {
-            y: -44,
-            opacity: 0,
-            ease: "power1.out",
-            scrollTrigger: {
-              trigger: section,
-              start: "top top",
-              end: "bottom top+=140",
-              scrub: true,
-            },
-          });
+          gsap.fromTo(
+            fadeTargets,
+            { y: 0, opacity: 1 },
+            {
+              y: -44,
+              opacity: 0,
+              ease: "power1.out",
+              scrollTrigger: {
+                trigger: section,
+                start: "top top",
+                end: "bottom top+=140",
+                scrub: true,
+                invalidateOnRefresh: true,
+              },
+            }
+          );
         }
 
         gsap.set(flowerFixed, { xPercent: -50, yPercent: -50 });
@@ -404,7 +410,9 @@ export function MockHeroSection() {
             style={{ aspectRatio: "1250 / 610" }}
             className="w-[74vw] max-w-[300px] will-change-[transform,opacity]"
           >
-            <SujayWordmark color="#FFFFFF" className="block h-full w-full" />
+            <div ref={mobWordmarkInnerRef} className="h-full w-full will-change-[transform,opacity]">
+              <SujayWordmark color="#FFFFFF" className="block h-full w-full" />
+            </div>
           </div>
         </div>
       </section>

@@ -71,9 +71,12 @@ function computePhoneScale(vw: number, vh: number) {
     const availH = vh - safeTop - 16;
     const fullScale = Math.min(0.62, (availH * 0.84) / 902);
     const halfScale = Math.min(0.76, (vw * 0.86) / 430);
-    // Reserve generous room below the iPhone (including shadow) so @nayaks_sujay flower NEVER touches the phone
-    const textReserve = vh < 720 ? 248 : 276;
-    const igScale = Math.min(0.46, Math.max(0.3, (availH - textReserve) / 902));
+    // Mobile Instagram layout: one-line heading on top (44px) -> phone in middle -> @nayaks_sujay + CTA below (124px)
+    const igTopY = safeTop + 44; // ~122px from top
+    const igBottomReserve = 136; // space for flower + @nayaks_sujay + 1-line subtitle + button + safe area
+    const igBandH = Math.max(240, vh - igTopY - igBottomReserve);
+    const igScale = Math.min(0.52, Math.max(0.32, igBandH / 902));
+    const igCenterY = igTopY + igBandH / 2 - vh / 2;
     // Keep Stage 1 top edge safely below mobile heading + rating (`top: 82px`, ~56px tall -> clear at 148px)
     const halfMinY = 152 - (vh - 902 * halfScale) / 2;
     return {
@@ -83,7 +86,7 @@ function computePhoneScale(vw: number, vh: number) {
       fullY: (safeTop - 16) / 2,
       igScale,
       igX: 0,
-      igY: safeTop + (902 * igScale) / 2 - vh / 2,
+      igY: igCenterY,
     };
   }
   const safeTop = 84;
@@ -342,6 +345,15 @@ export function ReviewsInstagramSection() {
         }
         if (instaTextRef.current) {
           instaTextRef.current.style.visibility = tp >= 0.725 ? "visible" : "hidden";
+        }
+
+        // Keep track & stage backdrop synced with whiteBgRef so mobile NEVER shows a thick black bottom bar on Instagram
+        const isWhiteStage = tp >= 0.58;
+        if (trackRef.current) {
+          trackRef.current.style.backgroundColor = isWhiteStage ? "#FFFFFF" : "#0E0E0E";
+        }
+        if (stageRef.current) {
+          stageRef.current.style.backgroundColor = isWhiteStage ? "#FFFFFF" : "#0E0E0E";
         }
 
         // Pure progress-derived 4.8 rating counter (never stuck after fast flick or refresh!)
@@ -658,7 +670,7 @@ export function ReviewsInstagramSection() {
         0.98
       );
     },
-    { scope: trackRef, dependencies: [prefersReducedMotion] }
+    { scope: trackRef, dependencies: [prefersReducedMotion, isMobile] }
   );
 
   if (prefersReducedMotion) {
@@ -1113,66 +1125,129 @@ export function ReviewsInstagramSection() {
 
         {/* Instagram CTA Text Column:
             - Desktop: exact left 52% to 88% (width 36%), vertically centered with phone
-            - Mobile: centered cleanly beneath phone */}
+            - Mobile: one-line heading ON TOP -> phone in MIDDLE -> @nayaks_sujay + subtitle + button BELOW */}
         <div
           ref={instaTextRef}
-          className={`z-20 flex flex-col will-change-transform ${isMobile
-            ? "absolute inset-x-5 bottom-[max(14px,env(safe-area-inset-bottom))] items-center text-center"
-            : "absolute top-1/2 left-[52%] right-[12%] -translate-y-1/2 items-start text-left"
-            }`}
+          className={`z-20 flex flex-col will-change-transform ${
+            isMobile
+              ? "pointer-events-none absolute inset-0 items-center justify-between px-4 pt-[78px] pb-[max(16px,env(safe-area-inset-bottom))] text-center"
+              : "absolute top-1/2 left-[52%] right-[12%] -translate-y-1/2 items-start text-left"
+          }`}
         >
-          <div
-            ref={(el) => {
-              textMetaRefs.current[0] = el;
-            }}
-            className="mb-2.5 flex items-center gap-2.5 will-change-transform md:mb-5 md:gap-3"
-          >
-            <SujayFlower size={isMobile ? 18 : 22} color="#E3593C" />
-            <span className="font-sans text-[10.5px] font-semibold tracking-[0.24em] text-[#E3593C] uppercase md:text-[11px] md:tracking-[0.26em]">
-              {SITE_CONFIG.instagramHandle}
-            </span>
-          </div>
-
-          <h2 className="font-serif text-[clamp(1.6rem,7.2vw,2.35rem)] font-light leading-[1.06] tracking-[-0.025em] text-[#0E0E0E] md:text-[clamp(2rem,4.5vw,4.7rem)]">
-            {["Follow us", "for updates", "and discounts"].map((line, i) => (
-              <span key={line} className="block overflow-hidden py-[0.1em] -my-[0.06em]">
-                <span
-                  ref={(el) => {
-                    headingLineRefs.current[i] = el;
-                  }}
-                  className={`block will-change-transform ${i === 2 ? "italic text-[#E3593C]" : ""
-                    }`}
-                >
-                  {line}
+          {isMobile ? (
+            <>
+              {/* Mobile Top: single-line heading above the phone */}
+              <h2 className="whitespace-nowrap font-serif text-[clamp(1.16rem,5.1vw,1.65rem)] font-light leading-tight tracking-[-0.02em] text-[#0E0E0E]">
+                <span className="inline-block overflow-hidden align-bottom py-[0.06em]">
+                  <span
+                    ref={(el) => {
+                      headingLineRefs.current[0] = el;
+                    }}
+                    className="inline-block will-change-transform"
+                  >
+                    Follow us for updates{" "}
+                    <span className="italic text-[#E3593C]">and discounts</span>
+                  </span>
                 </span>
-              </span>
-            ))}
-          </h2>
+              </h2>
 
-          <p
-            ref={(el) => {
-              textMetaRefs.current[1] = el;
-            }}
-            className="mt-2.5 max-w-xs font-sans text-[11.5px] leading-snug text-[#0E0E0E]/68 will-change-transform md:mt-6 md:max-w-md md:text-[15px] md:leading-relaxed"
-          >
-            New offers, room updates and Murdeshwar moments.
-          </p>
+              {/* Mobile Bottom: @nayaks_sujay + short line + Follow button cleanly below phone */}
+              <div className="flex flex-col items-center">
+                <div
+                  ref={(el) => {
+                    textMetaRefs.current[0] = el;
+                  }}
+                  className="mb-1.5 flex items-center gap-2 will-change-transform"
+                >
+                  <SujayFlower size={17} color="#E3593C" />
+                  <span className="font-sans text-[10.5px] font-semibold tracking-[0.24em] text-[#E3593C] uppercase">
+                    {SITE_CONFIG.instagramHandle}
+                  </span>
+                </div>
 
-          <div
-            ref={(el) => {
-              textMetaRefs.current[2] = el;
-            }}
-            className="mt-4 will-change-transform md:mt-8"
-          >
-            <MagneticButton
-              variant="orange"
-              size={isMobile ? "sm" : "lg"}
-              href="https://instagram.com/nayaks_sujay"
-              cursorLabel="FOLLOW"
-            >
-              Follow on Instagram
-            </MagneticButton>
-          </div>
+                <p
+                  ref={(el) => {
+                    textMetaRefs.current[1] = el;
+                  }}
+                  className="max-w-xs font-sans text-[11px] leading-snug text-[#0E0E0E]/68 will-change-transform"
+                >
+                  New offers, room updates and Murdeshwar moments.
+                </p>
+
+                <div
+                  ref={(el) => {
+                    textMetaRefs.current[2] = el;
+                  }}
+                  className="mt-3 will-change-transform"
+                >
+                  <MagneticButton
+                    variant="orange"
+                    size="sm"
+                    href="https://instagram.com/nayaks_sujay"
+                    cursorLabel="FOLLOW"
+                  >
+                    Follow on Instagram
+                  </MagneticButton>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div
+                ref={(el) => {
+                  textMetaRefs.current[0] = el;
+                }}
+                className="mb-5 flex items-center gap-3 will-change-transform"
+              >
+                <SujayFlower size={22} color="#E3593C" />
+                <span className="font-sans text-[11px] font-semibold tracking-[0.26em] text-[#E3593C] uppercase">
+                  {SITE_CONFIG.instagramHandle}
+                </span>
+              </div>
+
+              <h2 className="font-serif text-[clamp(2rem,4.5vw,4.7rem)] font-light leading-[1.06] tracking-[-0.025em] text-[#0E0E0E]">
+                {["Follow us", "for updates", "and discounts"].map((line, i) => (
+                  <span key={line} className="block overflow-hidden py-[0.1em] -my-[0.06em]">
+                    <span
+                      ref={(el) => {
+                        headingLineRefs.current[i] = el;
+                      }}
+                      className={`block will-change-transform ${
+                        i === 2 ? "italic text-[#E3593C]" : ""
+                      }`}
+                    >
+                      {line}
+                    </span>
+                  </span>
+                ))}
+              </h2>
+
+              <p
+                ref={(el) => {
+                  textMetaRefs.current[1] = el;
+                }}
+                className="mt-6 max-w-md font-sans text-[15px] leading-relaxed text-[#0E0E0E]/68 will-change-transform"
+              >
+                New offers, room updates and Murdeshwar moments.
+              </p>
+
+              <div
+                ref={(el) => {
+                  textMetaRefs.current[2] = el;
+                }}
+                className="mt-8 will-change-transform"
+              >
+                <MagneticButton
+                  variant="orange"
+                  size="lg"
+                  href="https://instagram.com/nayaks_sujay"
+                  cursorLabel="FOLLOW"
+                >
+                  Follow on Instagram
+                </MagneticButton>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </section>

@@ -169,7 +169,7 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
   return (
     <div
       data-nav-theme={theme}
-      className="pointer-events-none fixed inset-x-0 top-[18px] z-40 px-4 transition-[opacity,transform] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] md:px-6 lg:px-7"
+      className="pointer-events-none fixed inset-x-0 top-[18px] z-[70] px-4 transition-[opacity,transform] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] md:px-6 lg:px-7"
     >
       {/* ===================== DESKTOP: THREE GLASS PEBBLES -> ONE SLIM CAPSULE ===================== */}
       <motion.div
@@ -340,104 +340,116 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
           </span>
         </button>
 
-        {/* Mobile Right Pebble — Expands smoothly into a translucent glass panel */}
-        <AnimatePresence mode="wait" initial={false}>
-          {!mobileMenuOpen ? (
-            <motion.button
-              key="mobile-menu-trigger"
-              layoutId="mobile-menu-pebble"
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
-              className="glass-pebble pointer-events-auto flex h-[52px] shrink-0 cursor-pointer items-center gap-2 rounded-full px-5 font-sans text-[11px] font-medium tracking-[0.16em] uppercase"
-            >
-              <Menu className="h-4 w-4" strokeWidth={1.8} />
-              <span>Menu</span>
-            </motion.button>
-          ) : (
-            <motion.div
-              key="mobile-menu-panel"
-              layoutId="mobile-menu-pebble"
-              initial={{ opacity: 0.85 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.2, ease: NO_BOUNCE_EASE } }}
-              transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Mobile navigation"
-              className="glass-pebble pointer-events-auto fixed inset-x-4 top-[18px] z-50 flex max-h-[calc(100svh-36px)] flex-col gap-5 overflow-y-auto overscroll-contain rounded-[28px] p-5"
-            >
-              <div className="flex items-center justify-between">
-                <SujayFlower size={36} color="currentColor" />
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen(false)}
-                  aria-label="Close navigation menu"
-                  className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors ${
-                    isDark ? "bg-[#FFFFFF]/12 text-[#FAF6F1]" : "bg-[#14110F]/[0.08] text-[#14110F]"
-                  }`}
-                >
-                  <X className="h-4 w-4" strokeWidth={1.8} />
-                </button>
-              </div>
+        {/* Mobile Right Pebble — Reliable tap target opening translucent glass menu panel */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setMobileMenuOpen(true);
+          }}
+          aria-label="Open navigation menu"
+          aria-expanded={mobileMenuOpen}
+          className="glass-pebble pointer-events-auto relative z-10 flex h-[52px] shrink-0 cursor-pointer items-center gap-2 rounded-full px-5 font-sans text-[11px] font-medium tracking-[0.16em] uppercase active:scale-[0.97]"
+        >
+          <Menu className="h-4 w-4" strokeWidth={1.8} />
+          <span>Menu</span>
+        </button>
 
-              <nav className="flex flex-col">
-                {NAV_LINKS.map((link, idx) => {
-                  const isCurrent = activeId === link.id;
-                  return (
-                    <motion.button
-                      key={link.id}
-                      type="button"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        delay: 0.06 + idx * 0.035,
-                        duration: 0.3,
-                        ease: NO_BOUNCE_EASE,
-                      }}
-                      onClick={() => handleNavClick(link.id)}
-                      className={`flex items-center justify-between rounded-xl px-3 py-3 text-left font-serif text-3xl font-light transition-colors ${
-                        isCurrent
-                          ? isDark
-                            ? "bg-[#FFFFFF]/12 text-[#FAF6F1]"
-                            : "bg-[#14110F]/[0.07] text-[#14110F]"
-                          : ""
-                      }`}
-                    >
-                      <span>{link.label}</span>
-                      <span className="font-sans text-[10px] tracking-[0.2em] opacity-50">
-                        0{idx + 1}
-                      </span>
-                    </motion.button>
-                  );
-                })}
-              </nav>
+        <AnimatePresence>
+          {mobileMenuOpen ? (
+            <>
+              <motion.div
+                key="mobile-menu-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22, ease: NO_BOUNCE_EASE }}
+                onClick={() => setMobileMenuOpen(false)}
+                aria-hidden="true"
+                className="pointer-events-auto fixed inset-0 z-[75] bg-[#0E0E0E]/28 backdrop-blur-[2px]"
+              />
+              <motion.div
+                key="mobile-menu-panel"
+                initial={{ opacity: 0, y: -12, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.98 }}
+                transition={{ duration: 0.28, ease: NO_BOUNCE_EASE }}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Mobile navigation"
+                className="glass-pebble pointer-events-auto fixed inset-x-4 top-[18px] z-[80] flex max-h-[calc(100dvh-36px)] flex-col gap-5 overflow-y-auto overscroll-contain rounded-[28px] p-5"
+              >
+                <div className="flex items-center justify-between">
+                  <SujayFlower size={36} color="currentColor" />
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-label="Close navigation menu"
+                    className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                      isDark ? "bg-[#FFFFFF]/12 text-[#FAF6F1]" : "bg-[#14110F]/[0.08] text-[#14110F]"
+                    }`}
+                  >
+                    <X className="h-4 w-4" strokeWidth={1.8} />
+                  </button>
+                </div>
 
-              <div className="flex items-center gap-3 pt-1">
-                <a
-                  href={SITE_CONFIG.contact.phoneHref}
-                  aria-label={`Call ${SITE_CONFIG.contact.phoneDisplay}`}
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors ${
-                    isDark ? "bg-[#FFFFFF]/12 text-[#FAF6F1]" : "bg-[#14110F]/[0.08] text-[#14110F]"
-                  }`}
-                >
-                  <Phone className="h-4 w-4" strokeWidth={1.8} />
-                </a>
+                <nav className="flex flex-col">
+                  {NAV_LINKS.map((link, idx) => {
+                    const isCurrent = activeId === link.id;
+                    return (
+                      <motion.button
+                        key={link.id}
+                        type="button"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{
+                          delay: 0.05 + idx * 0.03,
+                          duration: 0.28,
+                          ease: NO_BOUNCE_EASE,
+                        }}
+                        onClick={() => handleNavClick(link.id)}
+                        className={`flex items-center justify-between rounded-xl px-3 py-3 text-left font-serif text-3xl font-light transition-colors ${
+                          isCurrent
+                            ? isDark
+                              ? "bg-[#FFFFFF]/12 text-[#FAF6F1]"
+                              : "bg-[#14110F]/[0.07] text-[#14110F]"
+                            : ""
+                        }`}
+                      >
+                        <span>{link.label}</span>
+                        <span className="font-sans text-[10px] tracking-[0.2em] opacity-50">
+                          0{idx + 1}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </nav>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenDetailsPrompt?.();
-                  }}
-                  className="flex h-11 flex-1 cursor-pointer items-center justify-center rounded-full bg-[#E3593C] font-sans text-[11px] font-semibold tracking-[0.18em] text-[#FFFFFF] uppercase"
-                >
-                  Book Now
-                </button>
-              </div>
-            </motion.div>
-          )}
+                <div className="flex items-center gap-3 pt-1">
+                  <a
+                    href={SITE_CONFIG.contact.phoneHref}
+                    aria-label={`Call ${SITE_CONFIG.contact.phoneDisplay}`}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors ${
+                      isDark ? "bg-[#FFFFFF]/12 text-[#FAF6F1]" : "bg-[#14110F]/[0.08] text-[#14110F]"
+                    }`}
+                  >
+                    <Phone className="h-4 w-4" strokeWidth={1.8} />
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenDetailsPrompt?.();
+                    }}
+                    className="flex h-11 flex-1 cursor-pointer items-center justify-center rounded-full bg-[#E3593C] font-sans text-[11px] font-semibold tracking-[0.18em] text-[#FFFFFF] uppercase"
+                  >
+                    Book Now
+                  </button>
+                </div>
+              </motion.div>
+            </>
+          ) : null}
         </AnimatePresence>
       </motion.div>
     </div>
