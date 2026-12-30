@@ -3,8 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { VolumeX } from "lucide-react";
 
-const MUSIC_TARGET_VOL = 0.34;
-const WAVES_TARGET_VOL = 0.16;
+const MUSIC_TARGET_VOL = 0.18;
+const WAVES_TARGET_VOL = 0.09;
 
 /**
  * Real recorded coastal hotel soundscape using native HTML5 <audio>.
