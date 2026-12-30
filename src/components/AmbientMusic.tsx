@@ -3,18 +3,111 @@
 import React, { useEffect, useRef, useState } from "react";
 import { VolumeX } from "lucide-react";
 
+const CHIME_NOTES = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66]; // D major pentatonic
+const CHIME_DELAYS_MS = [5200, 6800, 5900, 7600, 6100, 8200];
+
+function playSoftChime(ctx: AudioContext, master: GainNode, freq: number, panVal: number) {
+  const now = ctx.currentTime;
+
+  const osc1 = ctx.createOscillator();
+  osc1.type = "sine";
+  osc1.frequency.setValueAtTime(freq, now);
+
+  const osc2 = ctx.createOscillator();
+  osc2.type = "sine";
+  osc2.frequency.setValueAtTime(freq * 2, now);
+
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, now);
+  env.gain.exponentialRampToValueAtTime(0.065, now + 0.04);
+  env.gain.exponentialRampToValueAtTime(0.0001, now + 4.2);
+
+  const g2 = ctx.createGain();
+  g2.gain.value = 0.16;
+
+  const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  if (pan) {
+    pan.pan.value = panVal;
+    env.connect(pan);
+    pan.connect(master);
+  } else {
+    env.connect(master);
+  }
+
+  osc1.connect(env);
+  osc2.connect(g2);
+  g2.connect(env);
+
+  osc1.start(now);
+  osc2.start(now);
+  osc1.stop(now + 4.4);
+  osc2.stop(now + 4.4);
+}
+
 /**
- * Minimal, serene coastal ambient audio toggle (Web Audio API).
- * - Zero external MP3 fetches, zero copyright issues, zero 404 console errors.
- * - Plays a soft, warm tanpura-inspired drone (D3 / A3 / D4 / F#3) blended with
- *   a gentle slow-breathing ocean breeze swell (~11s LFO cycle).
- * - Starts paused to respect browser autoplay policies; fades smoothly on toggle.
- * - To swap in a custom track later, place an .mp3 in /public/audio/ and use an <audio loop> element.
+ * Delightful, crystal-clear coastal hotel soundscape (Web Audio API, stereo, 0 KB).
+ * - Audible rolling ocean waves (dual decorrelated stereo surf beds with natural swell).
+ * - Soft, warm boutique-lobby harmonic pad (Dmaj9, gently low-pass filtered).
+ * - Sparse, delicate glassy pentatonic chimes every few seconds for calm serenity.
+ * - Starts muted until first click/tap (respects browser autoplay policies).
+ * - To swap in a custom .mp3 later, place it in /public/audio/ and replace with <audio loop>.
  */
 export function AmbientMusic() {
   const ctxRef = useRef<AudioContext | null>(null);
   const masterRef = useRef<GainNode | null>(null);
+  const chimeTimerRef = useRef<number | null>(null);
+  const chimeStepRef = useRef(0);
+  const isPlayingRef = useRef(false);
   const [playing, setPlaying] = useState(false);
+
+  const scheduleChime = () => {
+    if (chimeTimerRef.current) {
+      window.clearTimeout(chimeTimerRef.current);
+      chimeTimerRef.current = null;
+    }
+    if (!isPlayingRef.current) return;
+
+    const step = chimeStepRef.current;
+    chimeStepRef.current = step + 1;
+    const delayMs = CHIME_DELAYS_MS[step % CHIME_DELAYS_MS.length];
+    const freq = CHIME_NOTES[(step * 2) % CHIME_NOTES.length];
+    const panVal = ((step % 5) - 2) * 0.2;
+
+    chimeTimerRef.current = window.setTimeout(() => {
+      const ctx = ctxRef.current;
+      const master = masterRef.current;
+      if (!ctx || !master || !isPlayingRef.current || ctx.state !== "running") return;
+      playSoftChime(ctx, master, freq, panVal);
+      scheduleChime();
+    }, delayMs);
+  };
+
+  const makePinkNoiseBuffer = (ctx: AudioContext, seconds = 6) => {
+    const bufferSize = ctx.sampleRate * seconds;
+    const buffer = ctx.createBuffer(2, bufferSize, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.153852;
+        b3 = 0.86650 * b3 + white * 0.3104856;
+        b4 = 0.55000 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.016898;
+        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.12;
+        b6 = white * 0.115926;
+      }
+      // Smooth 0.4s loop crossfade so waves never click at the buffer seam
+      const fadeLen = Math.floor(ctx.sampleRate * 0.4);
+      for (let i = 0; i < fadeLen; i++) {
+        const t = i / fadeLen;
+        data[i] = data[i] * t + data[bufferSize - fadeLen + i] * (1 - t);
+      }
+    }
+    return buffer;
+  };
 
   const buildEngine = () => {
     const AudioCtx =
@@ -29,23 +122,66 @@ export function AmbientMusic() {
     master.connect(ctx.destination);
     masterRef.current = master;
 
-    // Gentle low-pass filter so the harmony stays velvety and never harsh
+    // 1. CLEAR, GENTLE ROLLING OCEAN WAVES (stereo pink noise + breathing surf filter)
+    const surfSource = ctx.createBufferSource();
+    surfSource.buffer = makePinkNoiseBuffer(ctx, 8);
+    surfSource.loop = true;
+
+    const surfFilter = ctx.createBiquadFilter();
+    surfFilter.type = "lowpass";
+    surfFilter.frequency.value = 540;
+    surfFilter.Q.value = 0.35;
+
+    const surfGain = ctx.createGain();
+    surfGain.gain.value = 0.34;
+
+    // Rolling wave volume swell (~9.5s cycle)
+    const waveAmpLfo = ctx.createOscillator();
+    waveAmpLfo.type = "sine";
+    waveAmpLfo.frequency.value = 0.105;
+    const waveAmpDepth = ctx.createGain();
+    waveAmpDepth.gain.value = 0.19;
+    waveAmpLfo.connect(waveAmpDepth);
+    waveAmpDepth.connect(surfGain.gain);
+    waveAmpLfo.start();
+
+    // Surf foam brightness opens as each wave rolls onto the sand
+    const waveToneLfo = ctx.createOscillator();
+    waveToneLfo.type = "sine";
+    waveToneLfo.frequency.value = 0.105;
+    const waveToneDepth = ctx.createGain();
+    waveToneDepth.gain.value = 360;
+    waveToneLfo.connect(waveToneDepth);
+    waveToneDepth.connect(surfFilter.frequency);
+    waveToneLfo.start();
+
+    // High-pass slightly at 90Hz so waves sound clean & airy on phone/laptop speakers
+    const surfHighpass = ctx.createBiquadFilter();
+    surfHighpass.type = "highpass";
+    surfHighpass.frequency.value = 90;
+
+    surfSource.connect(surfHighpass);
+    surfHighpass.connect(surfFilter);
+    surfFilter.connect(surfGain);
+    surfGain.connect(master);
+    surfSource.start();
+
+    // 2. WARM, SOFT BOUTIQUE HOTEL PAD (Dmaj9, velvety low-pass)
     const padFilter = ctx.createBiquadFilter();
     padFilter.type = "lowpass";
-    padFilter.frequency.value = 520;
-    padFilter.Q.value = 0.6;
+    padFilter.frequency.value = 680;
+    padFilter.Q.value = 0.5;
     padFilter.connect(master);
 
-    // Warm harmonic tanpura-inspired chord (D major open fifth / soft third)
-    const tones: { freq: number; gain: number; type: OscillatorType; detune: number }[] = [
-      { freq: 146.83, gain: 0.22, type: "sine", detune: -2 }, // D3 (Sa)
-      { freq: 146.83, gain: 0.08, type: "triangle", detune: 2 },
-      { freq: 220.0, gain: 0.14, type: "sine", detune: 1.5 }, // A3 (Pa)
-      { freq: 293.66, gain: 0.08, type: "sine", detune: -1.5 }, // D4 (Sa)
-      { freq: 369.99, gain: 0.032, type: "sine", detune: 2.5 }, // F#4 warm shimmer
+    const padVoices: { freq: number; gain: number; type: OscillatorType; detune: number }[] = [
+      { freq: 146.83, gain: 0.13, type: "sine", detune: -2 }, // D3
+      { freq: 220.0, gain: 0.09, type: "sine", detune: 1.5 }, // A3
+      { freq: 293.66, gain: 0.06, type: "triangle", detune: -1 }, // D4
+      { freq: 329.63, gain: 0.045, type: "sine", detune: 2 }, // E4
+      { freq: 369.99, gain: 0.04, type: "sine", detune: -1.5 }, // F#4
     ];
 
-    tones.forEach(({ freq, gain, type, detune }) => {
+    padVoices.forEach(({ freq, gain, type, detune }) => {
       const osc = ctx.createOscillator();
       osc.type = type;
       osc.frequency.value = freq;
@@ -59,59 +195,14 @@ export function AmbientMusic() {
       osc.start();
     });
 
-    // Very slow breathing filter sweep (~12s cycle) for calm living motion
     const padLfo = ctx.createOscillator();
     padLfo.type = "sine";
-    padLfo.frequency.value = 0.08;
+    padLfo.frequency.value = 0.065;
     const padLfoGain = ctx.createGain();
-    padLfoGain.gain.value = 140;
+    padLfoGain.gain.value = 180;
     padLfo.connect(padLfoGain);
     padLfoGain.connect(padFilter.frequency);
     padLfo.start();
-
-    // Soft coastal ocean-breeze pink noise bed
-    const bufferSize = ctx.sampleRate * 4;
-    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-    for (let i = 0; i < bufferSize; i++) {
-      const white = Math.random() * 2 - 1;
-      b0 = 0.99886 * b0 + white * 0.0555179;
-      b1 = 0.99332 * b1 + white * 0.0750759;
-      b2 = 0.96900 * b2 + white * 0.1538520;
-      b3 = 0.86650 * b3 + white * 0.3104856;
-      b4 = 0.55000 * b4 + white * 0.5329522;
-      b5 = -0.7616 * b5 - white * 0.0168980;
-      data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.04;
-      b6 = white * 0.115926;
-    }
-
-    const noise = ctx.createBufferSource();
-    noise.buffer = noiseBuffer;
-    noise.loop = true;
-
-    const waveFilter = ctx.createBiquadFilter();
-    waveFilter.type = "lowpass";
-    waveFilter.frequency.value = 340;
-    waveFilter.Q.value = 0.4;
-
-    const waveGain = ctx.createGain();
-    waveGain.gain.value = 0.09;
-
-    // Gentle wave swell (~11s per tide breath)
-    const waveLfo = ctx.createOscillator();
-    waveLfo.type = "sine";
-    waveLfo.frequency.value = 0.09;
-    const waveLfoGain = ctx.createGain();
-    waveLfoGain.gain.value = 0.055;
-    waveLfo.connect(waveLfoGain);
-    waveLfoGain.connect(waveGain.gain);
-    waveLfo.start();
-
-    noise.connect(waveFilter);
-    waveFilter.connect(waveGain);
-    waveGain.connect(master);
-    noise.start();
   };
 
   const toggle = async () => {
@@ -128,14 +219,21 @@ export function AmbientMusic() {
       }
 
       const now = ctx.currentTime;
-      if (!playing) {
-        master.gain.cancelScheduledValues(now);
-        master.gain.setTargetAtTime(0.16, now, 0.55);
+      if (!isPlayingRef.current) {
+        isPlayingRef.current = true;
         setPlaying(true);
-      } else {
         master.gain.cancelScheduledValues(now);
-        master.gain.setTargetAtTime(0, now, 0.28);
+        master.gain.setTargetAtTime(0.45, now, 0.45);
+        scheduleChime();
+      } else {
+        isPlayingRef.current = false;
         setPlaying(false);
+        if (chimeTimerRef.current) {
+          window.clearTimeout(chimeTimerRef.current);
+          chimeTimerRef.current = null;
+        }
+        master.gain.cancelScheduledValues(now);
+        master.gain.setTargetAtTime(0, now, 0.22);
       }
     } catch {
       // Ignore audio context restrictions gracefully
@@ -144,6 +242,11 @@ export function AmbientMusic() {
 
   useEffect(() => {
     return () => {
+      isPlayingRef.current = false;
+      if (chimeTimerRef.current) {
+        window.clearTimeout(chimeTimerRef.current);
+        chimeTimerRef.current = null;
+      }
       if (ctxRef.current) {
         ctxRef.current.close().catch(() => {});
         ctxRef.current = null;
@@ -156,9 +259,9 @@ export function AmbientMusic() {
       type="button"
       onClick={toggle}
       aria-pressed={playing}
-      aria-label={playing ? "Mute ambient music" : "Play ambient music"}
-      title={playing ? "Mute ambient sound" : "Play ambient sound"}
-      className="fixed bottom-[max(86px,calc(env(safe-area-inset-bottom)+70px))] left-4 z-[60] flex h-9 cursor-pointer items-center gap-2 rounded-full border border-[#14110F]/14 bg-[#FAF6F1]/82 px-3 font-sans text-[10px] font-medium tracking-[0.18em] text-[#14110F] uppercase shadow-[0_8px_24px_rgba(14,14,14,0.12)] backdrop-blur-md transition-colors duration-300 hover:border-[#E3593C]/50 hover:text-[#E3593C] focus-visible:outline-[#E3593C] lg:bottom-6 lg:left-6"
+      aria-label={playing ? "Mute ambient ocean sound" : "Play ambient ocean sound"}
+      title={playing ? "Mute ocean waves & ambient sound" : "Play ocean waves & ambient sound"}
+      className="fixed bottom-[max(86px,calc(env(safe-area-inset-bottom)+70px))] left-4 z-[60] flex h-9 cursor-pointer items-center gap-2 rounded-full border border-[#14110F]/14 bg-[#FAF6F1]/88 px-3 font-sans text-[10px] font-medium tracking-[0.18em] text-[#14110F] uppercase shadow-[0_8px_24px_rgba(14,14,14,0.14)] backdrop-blur-md transition-colors duration-300 hover:border-[#E3593C]/50 hover:text-[#E3593C] focus-visible:outline-[#E3593C] lg:bottom-6 lg:left-6"
     >
       {playing ? (
         <span className="flex h-3 items-end gap-[2.5px]" aria-hidden="true">
