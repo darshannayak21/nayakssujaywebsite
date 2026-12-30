@@ -13,9 +13,13 @@ import { SITE_CONFIG } from "@/data/siteConfig";
  */
 export function AttractionsAtlasView({
   splitRef,
+  scrollMode = false,
+  scrollControlRef,
   background = "#0E0E10",
 }: {
   splitRef?: React.MutableRefObject<((progress: number) => void) | null>;
+  scrollMode?: boolean;
+  scrollControlRef?: React.MutableRefObject<((pos: number, enterT: number) => void) | null>;
   background?: string;
 }) {
   return (
@@ -59,13 +63,17 @@ export function AttractionsAtlasView({
         .sujay-atlas .clc-title {
           font-family: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
           font-weight: 400;
-          font-size: clamp(38px, 5vw, 78px);
-          line-height: 0.96;
+          font-size: clamp(36px, 4.8vw, 76px);
+          line-height: 1.06;
           letter-spacing: -0.02em;
           color: #FFFFFF;
         }
         .sujay-atlas .clc-line {
           white-space: nowrap;
+          padding-top: 0.08em;
+          padding-bottom: 0.2em;
+          margin-top: -0.08em;
+          margin-bottom: -0.14em;
         }
         .sujay-atlas .clc-cap {
           color: rgba(255, 255, 255, 0.66);
@@ -157,6 +165,8 @@ export function AttractionsAtlasView({
         ink="#FFFFFF"
         height={splitRef ? "100%" : "100dvh"}
         splitRef={splitRef}
+        scrollMode={scrollMode}
+        scrollControlRef={scrollControlRef}
       />
     </div>
   );

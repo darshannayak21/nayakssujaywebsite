@@ -34,6 +34,10 @@ export type CurvedLensCarouselProps = {
   onChange?: (index: number) => void
   /** Optional imperative split controller (0 = intact, 1 = parted left/right). */
   splitRef?: React.MutableRefObject<((progress: number) => void) | null>
+  /** When true (desktop), vertical page scroll controls card progression with no mouse drag. */
+  scrollMode?: boolean
+  /** Imperative scroll controller: (cardIndexFloat, enterT 0..1.5). */
+  scrollControlRef?: React.MutableRefObject<((pos: number, enterT: number) => void) | null>
 }
 
 // #region motion
@@ -227,6 +231,8 @@ export default function CurvedLensCarousel({
   className,
   onChange,
   splitRef,
+  scrollMode = false,
+  scrollControlRef,
 }: CurvedLensCarouselProps) {
   const n = slides.length
   const rootRef = React.useRef(null as HTMLDivElement | null)
@@ -325,12 +331,12 @@ export default function CurvedLensCarousel({
     })
 
     // Stage size, measured on resize only; the frame loop reads these numbers.
-    const dialFrom = n >= 2 ? -Math.min(2, n - 1) : 0
+    const dialFrom = !scrollMode && n >= 2 ? -Math.min(2, n - 1) : 0
     let W = 1, H = 1, dpr = 1, cw = 1, ch = 1, gap = 1
-    let pos = reduced.matches ? 0 : dialFrom, vel = 0, target = 0
-    let intro = reduced.matches ? 1 : 0
+    let pos = reduced.matches ? 0 : scrollMode ? -0.35 : dialFrom, vel = 0, target = 0
+    let intro = reduced.matches ? 1 : scrollMode ? 0 : 0
     let introStart = -1
-    let introPlayed = reduced.matches
+    let introPlayed = reduced.matches || scrollMode
     let dialing = false
     let dialStart = -1
     let shownSent = reduced.matches
@@ -344,6 +350,12 @@ export default function CurvedLensCarousel({
       if (shownSent) return
       shownSent = true
       setShown(true)
+    }
+
+    const hideCopy = () => {
+      if (!shownSent) return
+      shownSent = false
+      setShown(false)
     }
 
     const cancelDial = () => {
@@ -474,16 +486,51 @@ export default function CurvedLensCarousel({
 
     if (splitRef) splitRef.current = applySplit
 
+    // Imperative scroll-driven control on desktop (zero mouse drag, 100% reversible)
+    const applyScrollControl = (nextPos: number, enterT: number) => {
+      if (disposed || !scrollMode) return
+      const clampedEnter = Math.max(0, Math.min(1.5, enterT))
+      const delta = nextPos - pos
+      if (Math.abs(delta) > 0.0005) {
+        vel = Math.max(-5, Math.min(5, vel * 0.45 + delta * 14))
+      }
+      pos = nextPos
+      target = nextPos
+      intro = clampedEnter
+      introPlayed = true
+      dialing = false
+      if (clampedEnter >= 0.48) {
+        revealCopy()
+      } else if (clampedEnter < 0.25) {
+        hideCopy()
+      }
+      const idx = wrap(Math.round(pos), n)
+      if (idx !== current) {
+        current = idx
+        setIndex(idx)
+        onChangeRef.current?.(idx)
+      }
+      draw()
+      kick()
+    }
+    if (scrollControlRef) {
+      scrollControlRef.current = scrollMode ? applyScrollControl : null
+    }
+
     const frame = (now: number) => {
       raf = 0
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60
       last = now
-      if (intro < 1) {
+      if (!scrollMode && intro < 1) {
         if (introStart < 0) introStart = now
         intro = Math.min(1.5, (now - introStart) / 900)
         if (intro >= 1.5) intro = 1
       }
-      if (!dragging) {
+      if (scrollMode) {
+        // Gently relax bend velocity back to 0 when vertical scrolling stops
+        vel *= Math.pow(0.04, dt)
+        if (Math.abs(vel) < 0.01) vel = 0
+      } else if (!dragging) {
         if (reduced.matches) {
           pos = target
           vel = 0
@@ -512,14 +559,15 @@ export default function CurvedLensCarousel({
         }
       }
       draw()
-      const settled =
-        !dragging &&
-        !dialing &&
-        Math.abs(target - pos) < 0.0005 &&
-        Math.abs(vel) < 0.001 &&
-        (intro >= 1 || reduced.matches)
+      const settled = scrollMode
+        ? Math.abs(vel) < 0.01
+        : !dragging &&
+          !dialing &&
+          Math.abs(target - pos) < 0.0005 &&
+          Math.abs(vel) < 0.001 &&
+          (intro >= 1 || reduced.matches)
       if (settled) {
-        pos = target
+        if (!scrollMode) pos = target
         draw()
         last = 0
       } else if (visible) raf = requestAnimationFrame(frame)
@@ -532,14 +580,14 @@ export default function CurvedLensCarousel({
     }
 
     api.current.go = (dir: number) => {
-      if (split > 0.04) return
+      if (split > 0.04 || scrollMode) return
       cancelDial()
       target = Math.round(target) + dir
       kick()
     }
 
     const onDown = (e: PointerEvent) => {
-      if ((e.pointerType === "mouse" && e.button !== 0) || split > 0.04) return
+      if (scrollMode || (e.pointerType === "mouse" && e.button !== 0) || split > 0.04) return
       cancelDial()
       dragging = true
       activePointerId = e.pointerId
@@ -644,7 +692,7 @@ export default function CurvedLensCarousel({
           last = 0
           return
         }
-        if (!introPlayed && (entry.intersectionRatio >= 0.25 || reduced.matches)) {
+        if (!scrollMode && !introPlayed && (entry.intersectionRatio >= 0.25 || reduced.matches)) {
           introPlayed = true
           if (reduced.matches) {
             intro = 1
@@ -672,6 +720,7 @@ export default function CurvedLensCarousel({
     return () => {
       disposed = true
       if (splitRef) splitRef.current = null
+      if (scrollControlRef) scrollControlRef.current = null
       cancelAnimationFrame(raf)
       ro.disconnect()
       io.disconnect()
@@ -686,7 +735,7 @@ export default function CurvedLensCarousel({
       gl.deleteBuffer(buf)
       gl.deleteProgram(prog)
     }
-  }, [n, slides, bend, splitRef])
+  }, [n, slides, bend, splitRef, scrollMode, scrollControlRef])
 
   const slide = slides[index] ?? slides[0]
   if (!slide) return null
@@ -704,15 +753,27 @@ export default function CurvedLensCarousel({
     >
       <style>{CSS}</style>
       <div ref={glowRef} className="clc-glow" aria-hidden="true" />
-      <canvas ref={canvasRef} className="clc-canvas" data-cursor="DRAG" aria-hidden="true" />
+      <canvas
+        ref={canvasRef}
+        className="clc-canvas"
+        data-cursor={scrollMode ? undefined : "DRAG"}
+        style={scrollMode ? { cursor: "default" } : undefined}
+        aria-hidden="true"
+      />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {noGL ? <img className="clc-fallback" src={slide.image} alt={slide.alt ?? slide.title} /> : null}
       <div ref={grainRef} className="clc-grain" aria-hidden="true" />
       <div className="clc-top">
         <b ref={topLeftRef} style={{ willChange: "transform, opacity" }}>{label}</b>
         <span ref={topRightRef} style={{ willChange: "transform, opacity" }}>
-          <span className="hidden sm:inline">Drag to wander</span>
-          <span className="sm:hidden">Swipe to wander</span>
+          {scrollMode ? (
+            <span>Scroll to explore</span>
+          ) : (
+            <>
+              <span className="hidden sm:inline">Drag to wander</span>
+              <span className="sm:hidden">Swipe to wander</span>
+            </>
+          )}
         </span>
       </div>
       <div
@@ -728,14 +789,16 @@ export default function CurvedLensCarousel({
         <span className="clc-bar" aria-hidden="true">
           <span style={{ transform: "scaleX(" + (index + 1) / n + ")" }} />
         </span>
-        <div className="clc-btns">
-          <button type="button" className="clc-btn" aria-label="Previous slide" onClick={() => api.current.go(-1)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
-          </button>
-          <button type="button" className="clc-btn" aria-label="Next slide" onClick={() => api.current.go(1)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
-          </button>
-        </div>
+        {scrollMode ? null : (
+          <div className="clc-btns">
+            <button type="button" className="clc-btn" aria-label="Previous slide" onClick={() => api.current.go(-1)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+            </button>
+            <button type="button" className="clc-btn" aria-label="Next slide" onClick={() => api.current.go(1)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
