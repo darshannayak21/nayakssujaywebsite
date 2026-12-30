@@ -748,7 +748,7 @@ export function ReviewsInstagramSection() {
             ref={revLeftRef}
             className="absolute top-1/2 left-[4%] hidden max-w-[290px] -translate-y-1/2 flex-col items-start text-left will-change-transform lg:flex xl:left-[6%] xl:max-w-[330px]"
           >
-            <span className="overflow-hidden">
+            <span className="block overflow-hidden py-[0.12em] -my-[0.12em]">
               <span
                 ref={(el) => { revLeftLinesRef.current[0] = el; }}
                 className="block font-sans text-[10px] font-medium tracking-[0.26em] text-[#E3593C] uppercase will-change-transform"
@@ -757,8 +757,8 @@ export function ReviewsInstagramSection() {
               </span>
             </span>
 
-            <h3 className="mt-4 font-serif text-[clamp(2.4rem,3.6vw,3.9rem)] font-light leading-[1.02] tracking-[-0.02em] text-[#FFFFFF]">
-              <span className="block overflow-hidden">
+            <h3 className="mt-4 font-serif text-[clamp(2.4rem,3.6vw,3.9rem)] font-light leading-[1.12] tracking-[-0.02em] text-[#FFFFFF]">
+              <span className="block overflow-hidden pt-[0.06em] pb-[0.16em] -mt-[0.06em] -mb-[0.12em]">
                 <span
                   ref={(el) => { revLeftLinesRef.current[1] = el; }}
                   className="block will-change-transform"
@@ -766,7 +766,7 @@ export function ReviewsInstagramSection() {
                   Never fails
                 </span>
               </span>
-              <span className="block overflow-hidden">
+              <span className="block overflow-hidden pt-[0.06em] pb-[0.24em] -mt-[0.06em] -mb-[0.18em]">
                 <span
                   ref={(el) => { revLeftLinesRef.current[2] = el; }}
                   className="block italic text-[#E3593C] will-change-transform"
@@ -809,7 +809,7 @@ export function ReviewsInstagramSection() {
             ref={revRightRef}
             className="absolute top-1/2 right-[4%] hidden max-w-[290px] -translate-y-1/2 flex-col items-end text-right will-change-transform lg:flex xl:right-[6%] xl:max-w-[330px]"
           >
-            <h3 className="overflow-hidden font-serif text-[clamp(1.75rem,2.4vw,2.6rem)] font-light leading-[1.15] tracking-[-0.015em] text-[#FFFFFF]">
+            <h3 className="overflow-hidden pt-[0.08em] pb-[0.2em] -mt-[0.08em] -mb-[0.14em] font-serif text-[clamp(1.75rem,2.4vw,2.6rem)] font-light leading-[1.18] tracking-[-0.015em] text-[#FFFFFF]">
               <span
                 ref={revRightHeadingRef}
                 className="block will-change-transform"

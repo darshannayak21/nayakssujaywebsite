@@ -11,6 +11,7 @@ import { AmenitiesSection } from "./AmenitiesSection";
 import { RoomsSection } from "./RoomsSection";
 import { ReviewsInstagramSection } from "./ReviewsInstagramSection";
 import { HomecomingSection } from "./HomecomingSection";
+import { AmbientMusic } from "./AmbientMusic";
 import { SujayFlower } from "./SujayFlower";
 import { MagneticButton } from "./MagneticButton";
 import { useSmoothScroll } from "./SmoothScrollProvider";
@@ -57,6 +58,7 @@ export function HomeClient() {
       <RoomsSection onSelectRoom={(room) => openModal(room)} />
       <ReviewsInstagramSection />
       <HomecomingSection onOpenDetailsPrompt={() => openModal()} />
+      <AmbientMusic />
 
       {/* Clean quick-enquiry modal */}
       <AnimatePresence>
