@@ -84,7 +84,9 @@ export function RotatingScrollBadge() {
       };
 
       let tone: "light" | "dark" = "dark";
-      if (isInside("about") || isInside("amenities")) {
+      if (document.body.dataset.theme === "on-orange") {
+        tone = "dark";
+      } else if (isInside("about") || isInside("about-window")) {
         tone = "light";
       } else if (isInside("reviews")) {
         const whiteLayer = document.querySelector<HTMLElement>("[data-reviews-white]");

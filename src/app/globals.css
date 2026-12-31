@@ -86,8 +86,23 @@ html {
   animation: slow-petal-spin 36s linear infinite;
 }
 
+/* Subtle idle float for completed amenity label blocks while stage is pinned */
+@keyframes amenity-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3.5px, 0);
+  }
+}
+
+.amenity-idle-float {
+  animation: amenity-float 4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-petal-slow {
+  .animate-petal-slow,
+  .amenity-idle-float {
     animation: none;
   }
   * {
@@ -198,16 +213,26 @@ body[data-homecoming="true"] [data-cursor-ring].bg-\[\#E3593C\]\/12 {
   background-color: rgba(255, 255, 255, 0.16) !important;
 }
 
-/* Docked hero flower matched to muted navbar link text color (never harsh black) */
-[data-hero-lockup][data-docked="true"][data-theme="light"] [data-lockup-flower] {
-  color: rgba(20, 17, 15, 0.68);
+/* While terracotta Amenities is on screen, flip cursor, flower pebble, and Sound pill to cream/white */
+body[data-theme="on-orange"] [data-cursor-ring] {
+  border-color: rgba(250, 246, 241, 0.85) !important;
+  color: #FAF6F1 !important;
 }
-[data-hero-lockup][data-docked="true"][data-theme="dark"] [data-lockup-flower] {
-  color: rgba(250, 246, 241, 0.72);
+body[data-theme="on-orange"] [data-cursor-ring].bg-\[\#E3593C\] {
+  background-color: #FAF6F1 !important;
+  border-color: #FAF6F1 !important;
+  color: #E3593C !important;
 }
-[data-hero-lockup][data-handed-off="true"] {
-  opacity: 0 !important;
-  visibility: hidden;
+body[data-theme="on-orange"] [data-cursor-ring].bg-\[\#E3593C\]\/12 {
+  background-color: rgba(250, 246, 241, 0.16) !important;
+}
+body[data-theme="on-orange"] [data-sound-pill] {
+  background-color: rgba(250, 246, 241, 0.18) !important;
+  border-color: rgba(250, 246, 241, 0.42) !important;
+  color: #FFFFFF !important;
+}
+body[data-theme="on-orange"] [data-sound-bar] {
+  background-color: #FFFFFF !important;
 }
 
 /* Single blur layer glass pebble tokens */

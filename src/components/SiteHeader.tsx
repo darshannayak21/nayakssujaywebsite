@@ -41,14 +41,12 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
   const lastScrollYRef = useRef(0);
   const mergedRef = useRef(false);
   const shownRef = useRef(false);
-  const logoVisibleRef = useRef(false);
 
   const [visible, setVisible] = useState(false);
   const [merged, setMerged] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [activeId, setActiveId] = useState<NavId>("about");
   const [hoveredId, setHoveredId] = useState<NavId | null>(null);
-  const [logoShown, setLogoShown] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { scrollTo, subscribeScroll, lenis, prefersReducedMotion } = useSmoothScroll();
@@ -94,25 +92,22 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
       const delta = y - lastScrollYRef.current;
       lastScrollYRef.current = y;
 
-      const heroEl = document.getElementById("top");
-      const dockEnd = Math.max(200, (heroEl?.offsetHeight ?? vh) - 80);
+      const aboutEl = document.getElementById("about");
+      const aboutRect = aboutEl?.getBoundingClientRect();
 
-      // Show glass pebbles right as the hero flower glides toward top-left
-      const nextShown = prefersReducedMotion ? true : y > dockEnd * 0.5;
+      // Show glass pebbles once the hero S-zoom finishes into About (#about reaches top!)
+      const nextShown = prefersReducedMotion
+        ? true
+        : aboutRect
+          ? aboutRect.top <= vh * 0.08
+          : y > vh;
       if (nextShown !== shownRef.current) {
         shownRef.current = nextShown;
         setVisible(nextShown);
       }
 
-      // Exact sub-pixel handoff once flying flower completes its scrub timeline
-      const nextLogoShown = prefersReducedMotion ? true : y >= dockEnd;
-      if (nextLogoShown !== logoVisibleRef.current) {
-        logoVisibleRef.current = nextLogoShown;
-        setLogoShown(nextLogoShown);
-      }
-
-      // Merge three pebbles -> one slim capsule when scrolling down past Hero; separate on scroll up
-      if (y > vh * 0.95) {
+      // Merge three pebbles -> one slim capsule when scrolling down past About intro; separate on scroll up
+      if (aboutRect && aboutRect.top < -vh * 0.5) {
         if (delta > 10 && !mergedRef.current) {
           mergedRef.current = true;
           setMerged(true);
@@ -128,13 +123,19 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
       // Detect active section for sliding glass highlight + light/smoked-black theme
       const probeY = Math.min(vh * 0.28, 180);
       let nextActive: NavId = "about";
-      for (const link of NAV_LINKS) {
-        const el = document.getElementById(link.id);
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        if (r.top <= probeY && r.bottom >= probeY) {
-          nextActive = link.id;
-          break;
+      const aboutWinEl = document.getElementById("about-window");
+      const aboutWinR = aboutWinEl?.getBoundingClientRect();
+      if (aboutWinR && aboutWinR.top <= probeY && aboutWinR.bottom >= probeY) {
+        nextActive = "about";
+      } else {
+        for (const link of NAV_LINKS) {
+          const el = document.getElementById(link.id);
+          if (!el) continue;
+          const r = el.getBoundingClientRect();
+          if (r.top <= probeY && r.bottom >= probeY) {
+            nextActive = link.id;
+            break;
+          }
         }
       }
       setActiveId((prev) => (prev === nextActive ? prev : nextActive));
@@ -149,12 +150,7 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
           : 0;
         nextTheme = whiteOpacity > 0.5 ? "light" : "dark";
       }
-      setTheme((prev) => {
-        if (prev === nextTheme) return prev;
-        const lockup = document.querySelector<HTMLElement>("[data-hero-lockup]");
-        if (lockup) lockup.dataset.theme = nextTheme;
-        return nextTheme;
-      });
+      setTheme((prev) => (prev === nextTheme ? prev : nextTheme));
     });
   }, [subscribeScroll, prefersReducedMotion]);
 
@@ -192,11 +188,10 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
               : "h-[56px] w-full justify-between"
           } ${isDark ? "text-[#FAF6F1]" : "text-[#14110F]"}`}
         >
-          {/* PEBBLE 1 — Left: Just the flower, 28px muted charcoal/ivory matching link text */}
+          {/* PEBBLE 1 — Left: Crisp Sujay flower icon (back to top) */}
           <motion.button
             layout="position"
             type="button"
-            data-pebble-slot
             onClick={() => scrollTo(0)}
             aria-label="Nayak's Sujay — Back to top"
             transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
@@ -206,18 +201,11 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
                 : "glass-pebble h-[56px] w-[56px]"
             } ${
               isDark
-                ? "text-[#FAF6F1]/72 hover:text-[#FAF6F1]"
-                : "text-[#14110F]/68 hover:text-[#14110F]"
+                ? "text-[#FAF6F1]/82 hover:text-[#FAF6F1]"
+                : "text-[#14110F]/78 hover:text-[#14110F]"
             }`}
           >
-            <span
-              data-pebble-logo
-              className={`flex items-center justify-center ${
-                logoShown ? "opacity-100" : "opacity-0"
-              }`}
-            >
-              <SujayFlower size={28} color="currentColor" className="h-[28px] w-[28px] shrink-0" />
-            </span>
+            <SujayFlower size={28} color="currentColor" className="h-[28px] w-[28px] shrink-0" />
           </motion.button>
 
           {/* PEBBLE 2 — Center: Navigation links with sliding glass highlight */}
@@ -318,26 +306,19 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
         transition={prefersReducedMotion ? { duration: 0.15 } : SMOOTH_SPRING}
         className="flex items-start justify-between gap-3 md:hidden"
       >
-        {/* Mobile Left Pebble — Just the flower, 26px muted tone matching nav text */}
+        {/* Mobile Left Pebble — Crisp Sujay flower icon */}
         <button
           type="button"
-          data-pebble-slot-mobile
           onClick={() => {
             setMobileMenuOpen(false);
             scrollTo(0);
           }}
           aria-label="Nayak's Sujay — Back to top"
           className={`glass-pebble pointer-events-auto flex h-[52px] w-[52px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-[background-color,border-color,color,box-shadow] duration-300 ${
-            isDark ? "text-[#FAF6F1]/72" : "text-[#14110F]/68"
+            isDark ? "text-[#FAF6F1]/82" : "text-[#14110F]/78"
           }`}
         >
-          <span
-            className={`flex items-center justify-center ${
-              logoShown ? "opacity-100" : "opacity-0"
-            }`}
-          >
-            <SujayFlower size={26} color="currentColor" className="h-[26px] w-[26px] shrink-0" />
-          </span>
+          <SujayFlower size={26} color="currentColor" className="h-[26px] w-[26px] shrink-0" />
         </button>
 
         {/* Mobile Right Pebble — Reliable tap target opening translucent glass menu panel */}

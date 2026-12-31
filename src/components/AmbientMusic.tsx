@@ -124,6 +124,7 @@ export function AmbientMusic() {
 
       <button
         type="button"
+        data-sound-pill
         onClick={toggle}
         aria-pressed={playing}
         aria-label={playing ? "Mute ambient music" : "Play ambient music"}
@@ -132,9 +133,9 @@ export function AmbientMusic() {
       >
         {playing ? (
           <span className="flex h-3 items-end gap-[2.5px]" aria-hidden="true">
-            <span className="h-[5px] w-[2px] animate-pulse rounded-full bg-[#E3593C]" />
-            <span className="h-[11px] w-[2px] animate-pulse rounded-full bg-[#E3593C] [animation-delay:160ms]" />
-            <span className="h-[7px] w-[2px] animate-pulse rounded-full bg-[#E3593C] [animation-delay:320ms]" />
+            <span data-sound-bar className="h-[5px] w-[2px] animate-pulse rounded-full bg-[#E3593C]" />
+            <span data-sound-bar className="h-[11px] w-[2px] animate-pulse rounded-full bg-[#E3593C] [animation-delay:160ms]" />
+            <span data-sound-bar className="h-[7px] w-[2px] animate-pulse rounded-full bg-[#E3593C] [animation-delay:320ms]" />
           </span>
         ) : (
           <VolumeX className="h-3.5 w-3.5 opacity-70" strokeWidth={1.7} aria-hidden="true" />

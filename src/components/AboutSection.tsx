@@ -5,10 +5,8 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
 import { useGSAP } from "@gsap/react";
-import { SujayFlower } from "./SujayFlower";
 import { MagneticButton } from "./MagneticButton";
 import { useSmoothScroll } from "./SmoothScrollProvider";
-import { SITE_CONFIG } from "@/data/siteConfig";
 
 gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
 
@@ -35,12 +33,17 @@ interface RollingStatProps {
   value: number;
   suffix?: string;
   label: string;
+  /** Marks the "26 Rooms" portal anchor measured by AmenitiesSection. */
+  portal?: boolean;
 }
 
-function RollingStat({ value, suffix, label }: RollingStatProps) {
+function RollingStat({ value, suffix, label, portal = false }: RollingStatProps) {
   return (
-    <div data-stat-item className="flex flex-col gap-2">
-      <div className="flex items-baseline gap-1.5 font-serif text-[clamp(3.1rem,4.8vw,4.5rem)] font-light leading-none tracking-[-0.03em] text-[#E3593C] tabular-nums">
+    <div data-stat-item className={`flex flex-col gap-2 ${portal ? "relative z-[34]" : ""}`}>
+      <div
+        data-portal-numeral={portal ? "true" : undefined}
+        className="flex w-fit items-baseline gap-1.5 font-serif text-[clamp(3.1rem,4.8vw,4.5rem)] font-light leading-none tracking-[-0.03em] text-[#E3593C] tabular-nums"
+      >
         <span data-roll-value={value}>{value}</span>
         {suffix ? (
           <span className="font-serif text-[0.44em] font-light italic text-[#E3593C]">
@@ -53,7 +56,10 @@ function RollingStat({ value, suffix, label }: RollingStatProps) {
         data-stat-line
         className="block h-px w-12 bg-[#14110F]/18 will-change-transform"
       />
-      <span className="font-sans text-[11px] font-medium tracking-[0.2em] text-[#14110F]/62 uppercase">
+      <span
+        data-portal-label={portal ? "true" : undefined}
+        className="w-fit font-sans text-[11px] font-medium tracking-[0.2em] text-[#14110F]/62 uppercase"
+      >
         {label}
       </span>
     </div>
@@ -71,11 +77,6 @@ function RollingStat({ value, suffix, label }: RollingStatProps) {
  */
 export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
-  const introPinRef = useRef<HTMLDivElement>(null);
-  const leftStageRef = useRef<HTMLDivElement>(null);
-  const rightStageRef = useRef<HTMLDivElement>(null);
-  const centerRevealRef = useRef<HTMLDivElement>(null);
-  const manifestoRef = useRef<HTMLHeadingElement>(null);
 
   const windowAreaRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -108,7 +109,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
         if (prefersReducedMotion || !visible) {
           vid.pause();
         } else if (idx === activeClip) {
-          vid.play().catch(() => {});
+          vid.play().catch(() => { });
         }
       });
     };
@@ -130,7 +131,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
       switchingRef.current = true;
       nextVid.currentTime = 0;
       if (inViewRef.current) {
-        nextVid.play().catch(() => {});
+        nextVid.play().catch(() => { });
       }
       setActiveClip(toIdx);
 
@@ -180,167 +181,12 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
   useGSAP(
     () => {
       const section = sectionRef.current;
-      const introPin = introPinRef.current;
-      const leftStage = leftStageRef.current;
-      const rightStage = rightStageRef.current;
-      const centerReveal = centerRevealRef.current;
       const windowArea = windowAreaRef.current;
       const frame = frameRef.current;
       const videoScale = videoScaleRef.current;
       if (!section || prefersReducedMotion) return;
 
-      // 1. Pinned split-parting About intro sequence — DESKTOP ONLY (>= 1024px)
-      // On mobile/tablet (< 1024px), text sits cleanly on top & hotel below with no scroll-reveal text effect.
-      const mm = gsap.matchMedia();
-
-      mm.add("(min-width: 1024px)", () => {
-        if (introPin && leftStage && rightStage && centerReveal && manifestoRef.current) {
-          const segmentSpans =
-            manifestoRef.current.querySelectorAll<HTMLElement>("[data-segment]");
-          const allWords: HTMLElement[] = [];
-
-          segmentSpans.forEach((span) => {
-            const split = new SplitText(span, { type: "words" });
-            (split.words as HTMLElement[]).forEach((word) => {
-              allWords.push(word);
-            });
-          });
-
-          // Deterministic starting state for reveal words & center heading
-          gsap.set(allWords, { opacity: 0.16 });
-          gsap.set(centerReveal, { opacity: 0, scale: 0.94, y: 20, force3D: true });
-
-          // PRE-PIN ENTRANCE: Text glides from LEFT and hotel cutout glides from RIGHT
-          // as soon as About enters view, so the screen is NEVER empty when arriving!
-          const preEnterTl = gsap.timeline({
-            scrollTrigger: {
-              trigger: introPin,
-              start: "top 45%",
-              end: "top top",
-              scrub: 0.45,
-              invalidateOnRefresh: true,
-            },
-          });
-          preEnterTl.fromTo(
-            leftStage,
-            { xPercent: -26, opacity: 0, force3D: true },
-            { xPercent: 0, opacity: 1, duration: 1, ease: "power2.out" },
-            0
-          );
-          preEnterTl.fromTo(
-            rightStage,
-            { xPercent: 28, opacity: 0, scale: 0.96, force3D: true },
-            { xPercent: 0, opacity: 1, scale: 1, duration: 1, ease: "power2.out" },
-            0
-          );
-
-          const introTl = gsap.timeline({
-            scrollTrigger: {
-              trigger: introPin,
-              start: "top top",
-              end: "+=210%",
-              pin: true,
-              scrub: 0.55,
-              anticipatePin: 1,
-              invalidateOnRefresh: true,
-            },
-          });
-
-          // BEAT 1 (0.00 -> 0.42): Word-by-word elegant scroll text reveal across the left manifesto
-          const wordSpan = 0.42;
-          const wordStep = wordSpan / Math.max(1, allWords.length);
-          allWords.forEach((word, idx) => {
-            introTl.to(
-              word,
-              { opacity: 1, duration: wordStep * 2.2, ease: "none" },
-              idx * wordStep * 0.85
-            );
-          });
-
-          // BEAT 2 (0.48 -> 0.74): Ultra-smooth symmetric parting exit — finishes cleanly before windowArea rises
-          introTl.to(
-            leftStage,
-            { xPercent: -78, opacity: 0, duration: 0.26, ease: "sine.inOut" },
-            0.48
-          );
-          introTl.to(
-            rightStage,
-            { xPercent: 78, opacity: 0, scale: 0.97, duration: 0.26, ease: "sine.inOut" },
-            0.48
-          );
-
-          // BEAT 3 (0.58 -> 0.82): "A Window to Murdeshwar" emerges smoothly from the center gap
-          introTl.to(
-            centerReveal,
-            { opacity: 1, scale: 1, y: 0, duration: 0.24, ease: "power3.out" },
-            0.58
-          );
-        }
-      });
-
-      mm.add("(max-width: 1023px)", () => {
-        // Mobile: text on TOP, hotel BELOW — crisp full opacity (NO SplitText word-by-word reveal),
-        // WITH the same smooth LEFT/RIGHT parting transition and center "A Window to Murdeshwar" reveal.
-        if (introPin && leftStage && rightStage && centerReveal) {
-          gsap.set(centerReveal, { opacity: 0, scale: 0.94, y: 18, force3D: true });
-
-          // PRE-PIN ENTRANCE on mobile too: top text & bottom hotel glide in as About enters view
-          const mobPreEnterTl = gsap.timeline({
-            scrollTrigger: {
-              trigger: introPin,
-              start: "top 45%",
-              end: "top top",
-              scrub: 0.45,
-              invalidateOnRefresh: true,
-            },
-          });
-          mobPreEnterTl.fromTo(
-            leftStage,
-            { xPercent: -28, opacity: 0, force3D: true },
-            { xPercent: 0, opacity: 1, duration: 1, ease: "power2.out" },
-            0
-          );
-          mobPreEnterTl.fromTo(
-            rightStage,
-            { xPercent: 28, opacity: 0, scale: 0.96, force3D: true },
-            { xPercent: 0, opacity: 1, scale: 1, duration: 1, ease: "power2.out" },
-            0
-          );
-
-          const mobIntroTl = gsap.timeline({
-            scrollTrigger: {
-              trigger: introPin,
-              start: "top top",
-              end: "+=155%",
-              pin: true,
-              scrub: 0.5,
-              anticipatePin: 1,
-              invalidateOnRefresh: true,
-            },
-          });
-
-          // Hold briefly (0.00 -> 0.34) at full crisp readability, then part OUT LEFT / RIGHT
-          mobIntroTl.to(
-            leftStage,
-            { xPercent: -86, opacity: 0, duration: 0.32, ease: "sine.inOut" },
-            0.34
-          );
-          mobIntroTl.to(
-            rightStage,
-            { xPercent: 86, opacity: 0, scale: 0.97, duration: 0.32, ease: "sine.inOut" },
-            0.34
-          );
-
-          // Reveal "A Window to Murdeshwar" cleanly in the center gap
-          mobIntroTl.to(
-            centerReveal,
-            { opacity: 1, scale: 1, y: 0, duration: 0.28, ease: "power3.out" },
-            0.48
-          );
-        }
-      });
-
-      // 2. Entry petal-open reveal on the sticky video window (anchored high so no empty top gap appears)
+      // 1. Entry petal-open reveal on the sticky video window (anchored high so no empty top gap appears)
       if (frame && windowArea) {
         gsap.fromTo(
           frame,
@@ -450,99 +296,18 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
 
   return (
     <section
-      id="about"
+      id="about-window"
       ref={sectionRef}
-      aria-labelledby="about-heading"
-      className="relative w-full overflow-x-clip bg-[#FAF6F1] text-[#14110F]"
+      aria-label="A Window to Murdeshwar"
+      className="relative z-20 w-full overflow-x-clip bg-[#FAF6F1] text-[#14110F]"
     >
-      {/* ===================== PART 1: PINNED SPLIT-PARTING (STACKED ON MOBILE / SIDE-BY-SIDE ON DESKTOP) ===================== */}
-      <div
-        ref={introPinRef}
-        className={`relative z-0 w-full overflow-hidden bg-[#FAF6F1] ${
-          prefersReducedMotion
-            ? "py-24"
-            : "flex min-h-[100svh] items-center justify-center"
-        }`}
-      >
-        <div className="relative mx-auto flex w-full max-w-[1440px] flex-col items-center justify-center gap-6 px-6 pt-20 pb-8 md:px-10 lg:flex-row lg:items-center lg:justify-between lg:gap-16 lg:px-14 lg:pt-[96px] lg:pb-12 xl:gap-24">
-          {/* TOP (mobile) / LEFT (desktop): Manifesto text */}
-          <div
-            ref={leftStageRef}
-            className="w-full max-w-[540px] text-left will-change-[transform,opacity] lg:w-[44%] lg:max-w-[500px]"
-          >
-            <div className="mb-4 flex items-center gap-3 md:mb-6">
-              <SujayFlower size={20} color="#E3593C" className="shrink-0" />
-              <p className="font-sans text-[10.5px] font-semibold tracking-[0.24em] text-[#14110F]/80 uppercase">
-                {SITE_CONFIG.about.kicker}
-              </p>
-            </div>
-
-            <h2
-              id="about-heading"
-              ref={manifestoRef}
-              className="font-serif text-[clamp(1.42rem,5.2vw,1.95rem)] font-light leading-[1.28] tracking-[-0.015em] text-[#14110F] lg:text-[clamp(1.55rem,2.65vw,2.6rem)] lg:leading-[1.24]"
-            >
-              {SITE_CONFIG.about.manifestoSegments.map((seg, i) => (
-                <React.Fragment key={i}>
-                  <span
-                    data-segment
-                    className={seg.accent ? "italic text-[#E3593C]" : "text-[#14110F]"}
-                  >
-                    {seg.text}
-                  </span>
-                  {i < SITE_CONFIG.about.manifestoSegments.length - 1 ? " " : ""}
-                </React.Fragment>
-              ))}
-            </h2>
-
-            <p className="mt-5 font-sans text-[11px] tracking-[0.14em] text-[#14110F]/52 uppercase lg:mt-6">
-              {SITE_CONFIG.contact.addressLine1}
-            </p>
-          </div>
-
-          {/* BOTTOM (mobile) / RIGHT (desktop): Transparent hotel cutout */}
-          <div
-            ref={rightStageRef}
-            className="flex w-full items-center justify-center will-change-[transform,opacity] lg:w-[46%] lg:justify-end"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/sujay-hotel-v2.webp"
-              alt="Nayak's Sujay building on Murudeshwar Temple Highway"
-              width={1105}
-              height={1200}
-              loading="eager"
-              decoding="async"
-              className="h-auto max-h-[44svh] w-auto max-w-full object-contain select-none sm:max-h-[52svh] lg:max-h-[74svh]"
-            />
-          </div>
-        </div>
-
-        {/* Heading: emerges smoothly from the center gap on both mobile & desktop */}
-        <div
-          ref={centerRevealRef}
-          className={
-            prefersReducedMotion
-              ? "mx-auto mt-16 flex max-w-3xl flex-col items-center px-6 text-center"
-              : "pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center will-change-[transform,opacity]"
-          }
-        >
-          <SujayFlower size={26} color="#E3593C" className="mb-4 lg:mb-5" />
-          <h3 className="font-serif text-[clamp(2.25rem,8.4vw,3.4rem)] font-light leading-[1.04] tracking-[-0.025em] text-[#14110F] lg:text-[clamp(2.6rem,5.4vw,4.9rem)] lg:leading-[1.03]">
-            A Window to{" "}
-            <span className="italic text-[#E3593C]">Murdeshwar</span>
-          </h3>
-        </div>
-      </div>
-
       {/* ===================== PART 2: TWO-COLUMN DUAL-VIDEO WINDOW + 3 CHAPTERS ===================== */}
       <div
         ref={windowAreaRef}
-        className={`relative z-10 mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-10 px-6 pb-12 md:px-10 lg:grid-cols-12 lg:items-start lg:gap-16 lg:px-14 lg:pb-16 ${
-          prefersReducedMotion
-            ? "pt-4 lg:pt-8"
-            : "-mt-[24svh] pt-0 lg:-mt-[30svh] lg:min-h-[215svh]"
-        }`}
+        className={`relative z-10 mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-10 px-6 pb-12 md:px-10 lg:grid-cols-12 lg:items-start lg:gap-16 lg:px-14 lg:pb-16 ${prefersReducedMotion
+          ? "pt-4 lg:pt-8"
+          : "pt-4 lg:pt-8 lg:min-h-[215svh]"
+          }`}
       >
         {/* LEFT COLUMN: Sticky 9:16 petal-shaped video window playing both films */}
         <div className="flex flex-col items-center lg:sticky lg:top-[84px] lg:col-span-5 lg:h-[calc(100svh-104px)] lg:justify-center">
@@ -574,9 +339,8 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
                     onTimeUpdate={() => handleTimeUpdate(idx)}
                     onEnded={() => handleClipEnded(idx)}
                     aria-label={clip.label}
-                    className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isActive ? "z-10 opacity-100" : "z-0 opacity-0 pointer-events-none"
-                    }`}
+                    className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive ? "z-10 opacity-100" : "z-0 opacity-0 pointer-events-none"
+                      }`}
                   />
                 );
               })}
@@ -596,11 +360,10 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
                   className="group flex cursor-pointer items-center gap-2 py-1 focus-visible:outline-[#E3593C]"
                 >
                   <span
-                    className={`block h-[2px] rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isActive
-                        ? "w-8 bg-[#E3593C]"
-                        : "w-4 bg-[#14110F]/22 group-hover:bg-[#14110F]/45"
-                    }`}
+                    className={`block h-[2px] rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive
+                      ? "w-8 bg-[#E3593C]"
+                      : "w-4 bg-[#14110F]/22 group-hover:bg-[#14110F]/45"
+                      }`}
                   />
                 </button>
               );
@@ -729,7 +492,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
               data-chapter-text
               className="mt-10 grid grid-cols-2 gap-x-8 gap-y-8 sm:grid-cols-3"
             >
-              <RollingStat value={26} label="Rooms" />
+              <RollingStat value={26} label="Rooms" portal />
               <RollingStat value={2026} label="Opened" />
               <RollingStat value={5} label="Room types" />
             </div>
