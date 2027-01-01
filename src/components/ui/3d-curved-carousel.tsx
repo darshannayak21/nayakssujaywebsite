@@ -123,7 +123,7 @@ const CSS =
   ".clc-root:focus-visible{box-shadow:inset 0 0 0 2px var(--clc-ink)}" +
   ".clc-glow{position:absolute;inset:-20%;background:radial-gradient(50% 40% at 50% 46%,rgba(255,240,220,.07),transparent 70%);pointer-events:none}" +
   ".clc-grain{position:absolute;inset:0;opacity:.07;mix-blend-mode:overlay;pointer-events:none;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")}" +
-  ".clc-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:pan-y}" +
+  ".clc-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:pan-y;transform:translateZ(0);-webkit-tap-highlight-color:transparent}" +
   ".clc-canvas:active{cursor:grabbing}" +
   ".clc-top{position:absolute;left:clamp(20px,4vw,48px);right:clamp(20px,4vw,48px);top:clamp(18px,3.4vw,36px);display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--clc-ink);opacity:.62;pointer-events:none}" +
   ".clc-top b{font-weight:500;letter-spacing:.14em}" +
@@ -152,6 +152,7 @@ const CSS =
   ".clc-fallback{position:absolute;left:50%;top:50%;width:min(62vw,360px);aspect-ratio:4/5;transform:translate(-50%,-50%);object-fit:cover;border-radius:14px;max-width:none}" +
   ".clc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}" +
   "@media (max-width:640px){.clc-copy{max-width:calc(100% - 40px);bottom:96px}.clc-ctl{flex-direction:row;align-items:center;left:20px;justify-content:space-between}.clc-bar{width:96px}}" +
+  "@media (max-width:767px),(pointer:coarse){.clc-grain{display:none}}" +
   "@media (prefers-reduced-motion:reduce){.clc-ch,.clc-cap,.clc-bar>span,.clc-btn{transition:opacity .2s ease}.clc-ch{transform:none}.clc-cap{transform:none}}"
 
 type GLState = {
@@ -257,7 +258,14 @@ export default function CurvedLensCarousel({
     const canvas = canvasRef.current
     const root = rootRef.current
     if (!canvas || !root || n === 0) return
-    const gl = canvas.getContext("webgl", { premultipliedAlpha: true, antialias: true, alpha: true })
+    const isCompactOrTouch =
+      window.innerWidth < 768 || window.matchMedia("(pointer: coarse)").matches
+    const gl = canvas.getContext("webgl", {
+      premultipliedAlpha: true,
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: isCompactOrTouch,
+    })
     if (!gl) {
       setNoGL(true)
       setShown(true)
@@ -275,7 +283,7 @@ export default function CurvedLensCarousel({
       return
     }
     gl.useProgram(prog)
-    const mesh = grid(36, 12)
+    const mesh = window.innerWidth < 768 ? grid(22, 8) : grid(36, 12)
     const buf = gl.createBuffer() as WebGLBuffer
     gl.bindBuffer(gl.ARRAY_BUFFER, buf)
     gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW)
@@ -344,6 +352,8 @@ export default function CurvedLensCarousel({
     let dragging = false, dragX = 0, dragY = 0, dragPos = 0, lastX = 0, lastT = 0, flick = 0
     let axisLock: null | "x" | "y" = null
     let activePointerId: number | null = null
+    let activeTouchId: number | null = null
+    let pendingResize: [number, number] | null = null
     let raf = 0, last = 0, visible = false, current = 0
 
     const revealCopy = () => {
@@ -365,15 +375,42 @@ export default function CurvedLensCarousel({
     }
 
     const resize = (w: number, h: number) => {
-      W = Math.max(1, w)
-      H = Math.max(1, h)
-      dpr = Math.min(2, window.devicePixelRatio || 1)
-      canvas.width = Math.round(W * dpr)
-      canvas.height = Math.round(H * dpr)
+      const nextW = Math.max(1, w)
+      const nextH = Math.max(1, h)
+      // Defer mobile URL-bar height jitter while swiping horizontally so WebGL never reallocates mid-drag
+      if (dragging && axisLock === "x" && Math.abs(nextW - W) < 2 && Math.abs(nextH - H) < 140) {
+        pendingResize = [nextW, nextH]
+        return
+      }
+      pendingResize = null
+      W = nextW
+      H = nextH
+      dpr = Math.min(W < 768 ? 1.5 : 2, window.devicePixelRatio || 1)
+      const bufW = Math.round(W * dpr)
+      const bufH = Math.round(H * dpr)
+      const sizeChanged = canvas.width !== bufW || canvas.height !== bufH
+      if (sizeChanged) {
+        canvas.width = bufW
+        canvas.height = bufH
+      }
       ;[cw, ch] = cardSize(W, H)
       gap = cw * 0.14
       gl.viewport(0, 0, canvas.width, canvas.height)
+      // Redraw synchronously right after buffer resize to avoid a blank/flicker frame
+      if (split < 0.999 && (introPlayed || reduced.matches || scrollMode)) {
+        draw()
+      } else if (sizeChanged && split >= 0.999) {
+        gl.clearColor(0, 0, 0, 0)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+      }
       kick()
+    }
+
+    const flushPendingResize = () => {
+      if (!pendingResize) return
+      const [rw, rh] = pendingResize
+      pendingResize = null
+      resize(rw, rh)
     }
 
     const draw = () => {
@@ -400,6 +437,7 @@ export default function CurvedLensCarousel({
         const order = Math.abs(d)
         const t = Math.max(0, Math.min(1, (intro - order * 0.12) / 0.6))
         const e = 1 - Math.pow(1 - t, 3)
+        if (e <= 0.002) continue
         gl.bindTexture(gl.TEXTURE_2D, tex[i].t)
         gl.uniform1f(u.uX, x)
         gl.uniform1f(u.uIntro, e)
@@ -427,7 +465,9 @@ export default function CurvedLensCarousel({
         dragging = false
         axisLock = null
         activePointerId = null
+        activeTouchId = null
         target = Math.round(pos)
+        flushPendingResize()
       }
       const interactive = p <= 0.04
       canvas.style.pointerEvents = interactive ? "auto" : "none"
@@ -586,55 +626,39 @@ export default function CurvedLensCarousel({
       kick()
     }
 
+    const updateDrag = (clientX: number, timeStamp: number, gain: number) => {
+      const step = Math.max(1, cw + gap)
+      const p = dragPos - ((clientX - dragX) * gain) / step
+      const dts = Math.max(10, timeStamp - lastT) / 1000
+      const instV = Math.max(-8, Math.min(8, -((clientX - lastX) * gain) / step / dts))
+      flick = flick * 0.6 + instV * 0.4
+      vel = flick
+      lastX = clientX
+      lastT = timeStamp
+      pos = p
+      kick()
+    }
+
     const onDown = (e: PointerEvent) => {
-      if (scrollMode || (e.pointerType === "mouse" && e.button !== 0) || split > 0.04) return
+      if (scrollMode || e.pointerType === "touch" || (e.pointerType === "mouse" && e.button !== 0) || split > 0.04) return
       cancelDial()
       dragging = true
       activePointerId = e.pointerId
-      axisLock = e.pointerType === "mouse" ? "x" : null
+      axisLock = "x"
       dragX = lastX = e.clientX
       dragY = e.clientY
       lastT = e.timeStamp
       dragPos = pos
       flick = 0
-      if (e.pointerType === "mouse") {
-        try { canvas.setPointerCapture(e.pointerId) } catch {}
-      }
+      try { canvas.setPointerCapture(e.pointerId) } catch {}
       kick()
     }
     const onMove = (e: PointerEvent) => {
-      if (!dragging || (activePointerId !== null && e.pointerId !== activePointerId)) return
-      if (axisLock === "y") return
-      if (axisLock === null) {
-        const dx = Math.abs(e.clientX - dragX)
-        const dy = Math.abs(e.clientY - dragY)
-        if (dx < 6 && dy < 6) return
-        if (dy > dx) {
-          axisLock = "y"
-          dragging = false
-          activePointerId = null
-          target = Math.round(pos)
-          kick()
-          return
-        }
-        axisLock = "x"
-        dragX = lastX = e.clientX
-        dragPos = pos
-        lastT = e.timeStamp
-        try { canvas.setPointerCapture(e.pointerId) } catch {}
-      }
-      const step = cw + gap
-      const dragGain = e.pointerType === "touch" ? 1.18 : 1
-      const p = dragPos - ((e.clientX - dragX) * dragGain) / step
-      const dts = Math.max(1, e.timeStamp - lastT) / 1000
-      flick = flick * 0.6 + (-((e.clientX - lastX) * dragGain) / step / dts) * 0.4
-      vel = flick
-      lastX = e.clientX
-      lastT = e.timeStamp
-      pos = p
-      kick()
+      if (e.pointerType === "touch" || !dragging || (activePointerId !== null && e.pointerId !== activePointerId)) return
+      updateDrag(e.clientX, e.timeStamp, 1)
     }
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return
       if (!dragging) {
         axisLock = null
         activePointerId = null
@@ -643,14 +667,88 @@ export default function CurvedLensCarousel({
       dragging = false
       axisLock = null
       activePointerId = null
-      target = restFor(pos, flick)
-      vel = flick
+      if (e.type === "pointercancel") {
+        target = Math.round(pos)
+        vel = 0
+      } else {
+        if (e.timeStamp - lastT > 120) flick = 0
+        target = restFor(pos, flick)
+        vel = flick
+      }
+      flushPendingResize()
       kick()
     }
-    const onTouchMove = (e: TouchEvent) => {
-      if (axisLock === "x" && e.cancelable) {
-        e.preventDefault()
+
+    const findTouch = (list: TouchList, id: number): Touch | null => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].identifier === id) return list[i]
       }
+      return null
+    }
+    const onTouchStart = (e: TouchEvent) => {
+      if (scrollMode || split > 0.04 || dragging || e.touches.length !== 1) return
+      const touch = e.changedTouches[0]
+      if (!touch) return
+      cancelDial()
+      dragging = true
+      activeTouchId = touch.identifier
+      axisLock = null
+      dragX = lastX = touch.clientX
+      dragY = touch.clientY
+      lastT = e.timeStamp
+      dragPos = pos
+      flick = 0
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      if (!dragging || activeTouchId === null) return
+      const touch = findTouch(e.changedTouches, activeTouchId) ?? findTouch(e.touches, activeTouchId)
+      if (!touch) return
+      if (axisLock === "y") return
+      if (axisLock === null) {
+        const dx = Math.abs(touch.clientX - dragX)
+        const dy = Math.abs(touch.clientY - dragY)
+        if (dx < 5 && dy < 6) return
+        if (dy >= 6 && dy > dx * 1.15) {
+          axisLock = "y"
+          dragging = false
+          activeTouchId = null
+          target = Math.round(pos)
+          flushPendingResize()
+          kick()
+          return
+        }
+        if (dx >= 5 && dx >= dy * 0.85) {
+          axisLock = "x"
+          dragX = lastX = touch.clientX
+          dragPos = pos
+          lastT = e.timeStamp
+        } else {
+          return
+        }
+      }
+      // Lock vertical page scroll completely while swiping horizontally across Attractions cards
+      if (e.cancelable) e.preventDefault()
+      e.stopPropagation()
+      updateDrag(touch.clientX, e.timeStamp, 1.15)
+    }
+    const onTouchEnd = (e: TouchEvent) => {
+      if (activeTouchId === null) return
+      const touch = findTouch(e.changedTouches, activeTouchId)
+      if (!touch) return
+      const wasHorizontal = axisLock === "x"
+      dragging = false
+      axisLock = null
+      activeTouchId = null
+      if (wasHorizontal && e.type !== "touchcancel") {
+        if (e.timeStamp - lastT > 120) flick = 0
+        target = restFor(pos, flick)
+        vel = flick
+      } else {
+        target = Math.round(pos)
+        vel = 0
+      }
+      flushPendingResize()
+      kick()
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") api.current.go(1)
@@ -674,7 +772,10 @@ export default function CurvedLensCarousel({
     canvas.addEventListener("pointermove", onMove)
     canvas.addEventListener("pointerup", onUp)
     canvas.addEventListener("pointercancel", onUp)
+    canvas.addEventListener("touchstart", onTouchStart, { passive: true })
     canvas.addEventListener("touchmove", onTouchMove, { passive: false })
+    canvas.addEventListener("touchend", onTouchEnd)
+    canvas.addEventListener("touchcancel", onTouchEnd)
     const onContextLost = (e: Event) => {
       e.preventDefault()
       setNoGL(true)
@@ -734,7 +835,10 @@ export default function CurvedLensCarousel({
       canvas.removeEventListener("pointermove", onMove)
       canvas.removeEventListener("pointerup", onUp)
       canvas.removeEventListener("pointercancel", onUp)
+      canvas.removeEventListener("touchstart", onTouchStart)
       canvas.removeEventListener("touchmove", onTouchMove)
+      canvas.removeEventListener("touchend", onTouchEnd)
+      canvas.removeEventListener("touchcancel", onTouchEnd)
       canvas.removeEventListener("webglcontextlost", onContextLost)
       root.removeEventListener("keydown", onKey)
       reduced.removeEventListener("change", onMotion)
