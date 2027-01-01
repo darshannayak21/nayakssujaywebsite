@@ -28,14 +28,14 @@ const CLEAN_LOOP_END = 5.35;
 
 /**
  * Scroll timeline (0..1 of the native sticky track):
- *   0.00 - 0.56  Full crisp hold at 100% visibility (pure horizontal left/right glide
- *                plays automatically on entry from Hero "S" — zero vertical slide-up!)
- *   0.56 - 0.96  Luminous layered #E3593C coastal wave sweeps upward into AmenitiesSection
- *   0.96 - 1.00  Solid #E3593C hold -> seamless handoff via sujay:about-zoom-state
+ *   0.00 - 0.28  Brief crisp hold at 100% visibility (pure horizontal left/right glide
+ *                plays automatically on entry from Hero "S", zero vertical slide-up)
+ *   0.28 - 0.94  Luminous layered #E3593C coastal wave sweeps upward into AmenitiesSection
+ *   0.94 - 1.00  Solid #E3593C hold -> seamless handoff via sujay:about-zoom-state
  */
 const P = {
-  waveStart: 0.56,
-  waveEnd: 0.96,
+  waveStart: 0.28,
+  waveEnd: 0.94,
 };
 
 /** Vertical landmark bands aligned to hero-temple.mp4 — linked bidirectionally to inline prose words */
@@ -70,7 +70,7 @@ const WAVE_CREST_STROKE_D =
   "M-80,108 C270,242 645,274 985,208 C1225,160 1380,98 1520,52";
 
 /**
- * ABOUT — Native CSS sticky stage (`h-[300svh]` desktop / `h-[260svh]` mobile, `-mt-[100svh]`).
+ * ABOUT - Native CSS sticky stage (`h-[210svh]` desktop / `h-[195svh]` mobile, `-mt-[100svh]`).
  * No GSAP `pin: true` — matches MockHeroSection, RoomsSection & ReviewsInstagramSection so
  * iOS Safari and Android Chrome never drop frames, offset waves, or desync pin spacers.
  */
@@ -722,7 +722,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
     /* Native sticky track (`-mt-[100svh]`): ZERO GSAP pin:true — buttery on iOS Safari & Android! */
     <div
       ref={trackRef}
-      className="relative z-20 -mt-[100svh] h-[270svh] w-full bg-[#FAF6F1] md:h-[300svh]"
+      className="relative z-20 -mt-[100svh] h-[195svh] w-full bg-[#FAF6F1] md:h-[210svh]"
     >
       <section
         id="about-window"
