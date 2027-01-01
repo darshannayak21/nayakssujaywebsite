@@ -79,14 +79,17 @@ function computePhoneScale(vw: number, vh: number) {
     const igCenterY = igTopY + igBandH / 2 - vh / 2;
     // Keep Stage 1 top edge safely below mobile heading + rating (`top: 82px`, ~56px tall -> clear at 148px)
     const halfMinY = 152 - (vh - 902 * halfScale) / 2;
+    const halfY = Math.max(halfMinY, 158 - (vh - 902 * halfScale) / 2);
+    // Keep vertical motion strictly monotonic (never dips down then back up on tall phones)
+    const fullY = Math.min(halfY, (safeTop - 16) / 2);
     return {
       halfScale,
-      halfY: Math.max(halfMinY, 158 - (vh - 902 * halfScale) / 2),
+      halfY,
       fullScale,
-      fullY: (safeTop - 16) / 2,
+      fullY,
       igScale,
       igX: 0,
-      igY: igCenterY,
+      igY: Math.min(fullY, igCenterY),
     };
   }
   const safeTop = 84;
@@ -254,11 +257,6 @@ export function ReviewsInstagramSection() {
       if (instaTextRef.current) instaTextRef.current.style.visibility = "hidden";
 
       gsap.set(whiteBgRef.current, { opacity: 0 });
-      gsap.set(phoneWrapperRef.current, {
-        scale: () => getDims().halfScale,
-        y: getEnterY,
-        x: 0,
-      });
 
       gsap.set(reviewsScreenRef.current, {
         opacity: 1,
@@ -332,6 +330,7 @@ export function ReviewsInstagramSection() {
       const splitEase = gsap.parseEase("power2.inOut");
       const ratingEase = gsap.parseEase("power2.out");
       const enterEase = gsap.parseEase("power2.out");
+      const phoneInOutEase = gsap.parseEase("power3.inOut");
       const attrCount = SITE_CONFIG.attractions.length;
 
       // On desktop, remap Beats 0..6 ([0.075..1.0]) into [0.36..1.0] so ALL 10 attraction cards
@@ -381,6 +380,55 @@ export function ReviewsInstagramSection() {
           const phoneVisible = tp >= r(0.088);
           phoneWrapperRef.current.style.visibility = phoneVisible ? "visible" : "hidden";
           phoneWrapperRef.current.style.pointerEvents = phoneVisible ? "auto" : "none";
+
+          // Pure progress-derived phone position & scale (immune to invalidateOnRefresh / URL-bar jumps!)
+          const d = getDims();
+          const enterY = getEnterY();
+          let px = 0;
+          let py = enterY;
+          let ps = d.halfScale;
+
+          const pEnterStart = r(0.11);
+          const pEnterEnd = r(0.21);
+          const pZoomStart = r(0.54);
+          const pZoomEnd = r(0.6);
+          const pIgStart = r(0.708);
+          const pIgEnd = r(0.776);
+
+          if (tp < pEnterStart) {
+            px = 0;
+            py = enterY;
+            ps = d.halfScale;
+          } else if (tp < pEnterEnd) {
+            const t = enterEase((tp - pEnterStart) / (pEnterEnd - pEnterStart));
+            px = 0;
+            py = enterY + (d.halfY - enterY) * t;
+            ps = d.halfScale;
+          } else if (tp < pZoomStart) {
+            px = 0;
+            py = d.halfY;
+            ps = d.halfScale;
+          } else if (tp < pZoomEnd) {
+            const t = phoneInOutEase((tp - pZoomStart) / (pZoomEnd - pZoomStart));
+            px = 0;
+            py = d.halfY + (d.fullY - d.halfY) * t;
+            ps = d.halfScale + (d.fullScale - d.halfScale) * t;
+          } else if (tp < pIgStart) {
+            px = 0;
+            py = d.fullY;
+            ps = d.fullScale;
+          } else if (tp < pIgEnd) {
+            const t = phoneInOutEase((tp - pIgStart) / (pIgEnd - pIgStart));
+            px = d.igX * t;
+            py = d.fullY + (d.igY - d.fullY) * t;
+            ps = d.fullScale + (d.igScale - d.fullScale) * t;
+          } else {
+            px = d.igX;
+            py = d.igY;
+            ps = d.igScale;
+          }
+
+          phoneWrapperRef.current.style.transform = `translate3d(${px.toFixed(2)}px, ${py.toFixed(2)}px, 0) scale(${ps.toFixed(5)})`;
         }
         if (revSidesWrapRef.current) {
           const sidesStart = isMobile ? 0.165 : r(0.185);
@@ -444,26 +492,8 @@ export function ReviewsInstagramSection() {
       tl.to({}, { duration: 1 }, 0);
 
       // =========================================================
-      // PHASE 0 -> 1: RISE PHONE INTO PARTED CAROUSEL
-      // (Carousel split itself is driven deterministically from tl.progress() above!)
+      // PHASE 0 -> 1: Carousel split & phone rise driven deterministically from syncLayersFromProgress()
       // =========================================================
-      tl.fromTo(
-        phoneWrapperRef.current,
-        {
-          scale: () => getDims().halfScale,
-          y: getEnterY,
-          x: 0,
-        },
-        {
-          scale: () => getDims().halfScale,
-          y: () => getDims().halfY,
-          x: 0,
-          duration: rd(0.1),
-          ease: "power2.out",
-          immediateRender: true,
-        },
-        r(0.11)
-      );
       if (!isMobile) {
         tl.fromTo(
           revSidesWrapRef.current,
@@ -573,17 +603,6 @@ export function ReviewsInstagramSection() {
         },
         r(0.54)
       );
-      tl.to(
-        phoneWrapperRef.current,
-        {
-          scale: () => getDims().fullScale,
-          y: () => getDims().fullY,
-          x: 0,
-          duration: rd(0.06),
-          ease: "power3.inOut",
-        },
-        r(0.54)
-      );
 
       // =========================================================
       // BEAT 3: CLOSE REVIEWS into Safari dock icon
@@ -632,17 +651,6 @@ export function ReviewsInstagramSection() {
         igAppRef.current,
         { scale: 1, borderRadius: "0px", duration: rd(0.06), ease: "power3.out" },
         r(0.712)
-      );
-      tl.to(
-        phoneWrapperRef.current,
-        {
-          scale: () => getDims().igScale,
-          x: () => getDims().igX,
-          y: () => getDims().igY,
-          duration: rd(0.068),
-          ease: "power3.inOut",
-        },
-        r(0.708)
       );
 
       // Text column fades in & heading lines reveal ONE BY ONE as phone settles
