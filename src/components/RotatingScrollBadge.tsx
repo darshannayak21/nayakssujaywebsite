@@ -75,7 +75,6 @@ export function RotatingScrollBadge() {
       }
 
       const sampleY = window.innerHeight - 48;
-      const aboutEl = document.getElementById("about");
       const isInside = (id: string) => {
         const el = document.getElementById(id);
         if (!el) return false;
@@ -96,16 +95,60 @@ export function RotatingScrollBadge() {
         tone = "dark";
       }
 
-      const maxScroll = Math.max(
-        1,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
-      const aboutTop = aboutEl ? aboutEl.getBoundingClientRect().top + y : 0;
-      const aboutStart = Math.max(0, aboutTop - window.innerHeight * 0.5);
-      const aboutSpan = Math.max(1, maxScroll - aboutStart);
-      const aboutRatio = Math.min(1, Math.max(0, (y - aboutStart) / aboutSpan));
-      const filledCount =
-        y < aboutStart ? 0 : Math.min(8, Math.ceil(aboutRatio * 8));
+      // Measure true non-sticky / non-pinned document bounds so each of the 8 petals
+      // corresponds smartly to a real section — finishing cleanly at 8/8 BEFORE Homecoming!
+      const getBounds = (id: string) => {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        let box: HTMLElement = el;
+        const parent = el.parentElement;
+        if (parent) {
+          const isSticky = getComputedStyle(el).position === "sticky";
+          if (parent.classList.contains("pin-spacer") || isSticky) {
+            box = parent;
+          }
+        }
+        const r = box.getBoundingClientRect();
+        const top = r.top + y;
+        const height = Math.max(0, r.height);
+        return { top, bottom: top + height, height };
+      };
+
+      const vh = window.innerHeight || 900;
+      const probe = y + vh * 0.25;
+
+      const aboutB = getBounds("about-window");
+      const amenitiesB = getBounds("amenities");
+      const roomsB = getBounds("rooms");
+      const attractionsB = getBounds("attractions");
+      const reviewsB = getBounds("reviews");
+      const homecomingB = getBounds("homecoming");
+
+      const amenitiesSpan = amenitiesB ? Math.max(vh, amenitiesB.height - vh) : 0;
+      const roomsSpan = roomsB ? Math.max(vh, roomsB.height - vh) : 0;
+      const reviewsSpan = reviewsB ? Math.max(vh, reviewsB.height - vh) : 0;
+      const homecomingLimit = homecomingB
+        ? Math.max(0, homecomingB.top - vh * 1.15)
+        : Number.POSITIVE_INFINITY;
+
+      const milestones: number[] = [];
+      if (aboutB) milestones.push(aboutB.top + vh * 0.02); // 1: About
+      if (amenitiesB) milestones.push(amenitiesB.top + vh * 0.05); // 2: Amenities start
+      if (amenitiesB) milestones.push(amenitiesB.top + amenitiesSpan * 0.48); // 3: Amenities mid
+      if (roomsB) milestones.push(roomsB.top + vh * 0.05); // 4: Rooms start
+      if (roomsB) milestones.push(roomsB.top + roomsSpan * 0.5); // 5: Rooms mid
+      if (attractionsB) milestones.push(attractionsB.top + vh * 0.05); // 6: Attractions
+      if (reviewsB) milestones.push(reviewsB.top + vh * 0.05); // 7: Reviews (iPhone)
+      if (reviewsB) {
+        // 8: Full flower solidly lit right as Instagram opens — well BEFORE Homecoming!
+        milestones.push(Math.min(reviewsB.top + reviewsSpan * 0.45, homecomingLimit));
+      }
+
+      let filledCount = 0;
+      for (const m of milestones) {
+        if (probe >= m) filledCount++;
+      }
+      filledCount = Math.min(8, Math.max(0, filledCount));
 
       const key = `${tone}-${filledCount}`;
       if (key !== lastKey) {

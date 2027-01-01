@@ -622,7 +622,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
         </span>
         , and coastal travellers — a{" "}
         <span className="font-serif text-[1.24em] leading-none font-normal text-[#E3593C] tabular-nums">
-          3–5 min walk
+          2 min walk
         </span>{" "}
         from both{" "}
         <button
@@ -771,7 +771,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
                 >
                   <div className="flex flex-col gap-1">
                     <span className="font-serif text-[20px] leading-none font-normal text-[#14110F] tabular-nums lg:text-[22px]">
-                      3–5 <span className="text-[0.82em] text-[#E3593C] italic">min</span>
+                      2 <span className="text-[0.82em] text-[#E3593C] italic">min</span>
                     </span>
                     <span className="font-sans text-[9px] font-medium tracking-[0.16em] text-[#14110F]/52 uppercase">
                       Temple &amp; beach walk
