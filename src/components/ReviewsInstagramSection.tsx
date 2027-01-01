@@ -114,7 +114,12 @@ export function ReviewsInstagramSection() {
   const stageRef = useRef<HTMLElement>(null);
   const attractionsWrapRef = useRef<HTMLDivElement>(null);
   const attractionsSplitRef = useRef<((progress: number) => void) | null>(null);
-  const attractionsScrollRef = useRef<((pos: number, enterT: number) => void) | null>(null);
+  const attractionsScrollRef = useRef<
+    ((pos: number, enterT: number, topAlpha?: number, ctlAlpha?: number) => void) | null
+  >(null);
+  const attractionsEnterRef = useRef<
+    ((enterT: number, topAlpha?: number, ctlAlpha?: number) => void) | null
+  >(null);
   const whiteBgRef = useRef<HTMLDivElement>(null);
   const phoneWrapperRef = useRef<HTMLDivElement>(null);
   const screenLayerRef = useRef<HTMLDivElement>(null);
@@ -231,10 +236,12 @@ export function ReviewsInstagramSection() {
         return (stageH + 902 * getDims().halfScale) / 2 + 40;
       };
 
-      // Initial deterministic state: Attractions intact, phone parked cleanly below viewport
+      // Initial deterministic state: Attractions ready for calm aperture fan-out entrance
       attractionsSplitRef.current?.(0);
       if (!isMobile) {
-        attractionsScrollRef.current?.(0, 0);
+        attractionsScrollRef.current?.(0, 0, 0, 0);
+      } else {
+        attractionsEnterRef.current?.(0, 0, 0);
       }
       if (attractionsWrapRef.current) attractionsWrapRef.current.style.visibility = "visible";
       if (phoneWrapperRef.current) {
@@ -322,26 +329,31 @@ export function ReviewsInstagramSection() {
 
       const splitEase = gsap.parseEase("power2.inOut");
       const ratingEase = gsap.parseEase("power2.out");
-      const enterEase = gsap.parseEase("power2.out");
       const attrCount = SITE_CONFIG.attractions.length;
 
-      // On desktop, remap Beats 0..6 ([0.075..1.0]) into [0.36..1.0] so ALL 10 attraction cards
-      // finish their scroll tour strictly BEFORE the split & phone rise begin.
-      // On mobile, r(t) === t and rd(d) === d (unchanged swipeable carousel).
-      const r = (t: number) => (isMobile ? t : 0.36 + ((t - 0.075) / 0.925) * 0.64);
-      const rd = (d: number) => (isMobile ? d : (d / 0.925) * 0.64);
+      // Desktop (1720svh): 0.00..0.062 aperture fan-out -> 0.062..0.340 10-card tour -> 0.36..1.00 split/phone/reviews/IG
+      // Mobile  (1320svh): 0.00..0.058 aperture fan-out -> 0.058..0.130 swipeable carousel -> 0.130..1.00 split/phone/reviews/IG
+      const mobileScale = 1 - 0.058;
+      const r = (t: number) =>
+        isMobile ? 0.058 + t * mobileScale : 0.36 + ((t - 0.075) / 0.925) * 0.64;
+      const rd = (d: number) => (isMobile ? d * mobileScale : (d / 0.925) * 0.64);
 
       let lastRatingText = "";
       let lastSplitSent = -1;
 
       const syncLayersFromProgress = (tp: number) => {
-        // Desktop: 100% scroll-driven entrance + sequential tour through ALL 10 attraction cards
         if (!isMobile) {
-          const rawEnter = Math.max(0, Math.min(1, tp / 0.052));
-          const enterT = enterEase(rawEnter) * 1.5;
-          const rawTour = Math.max(0, Math.min(1, (tp - 0.044) / 0.292));
+          const topAlpha = Math.max(0, Math.min(1, tp / 0.014));
+          const enterT = Math.max(0, Math.min(1, (tp - 0.003) / 0.055));
+          const ctlAlpha = Math.max(0, Math.min(1, (tp - 0.046) / 0.016));
+          const rawTour = Math.max(0, Math.min(1, (tp - 0.062) / 0.278));
           const tourPos = rawTour * Math.max(0, attrCount - 1);
-          attractionsScrollRef.current?.(tourPos, enterT);
+          attractionsScrollRef.current?.(tourPos, enterT, topAlpha, ctlAlpha);
+        } else {
+          const topAlpha = Math.max(0, Math.min(1, tp / 0.013));
+          const enterT = Math.max(0, Math.min(1, (tp - 0.002) / 0.052));
+          const ctlAlpha = Math.max(0, Math.min(1, (tp - 0.044) / 0.014));
+          attractionsEnterRef.current?.(enterT, topAlpha, ctlAlpha);
         }
 
         // Pure progress-derived split (immune to ScrollTrigger.refresh / invalidateOnRefresh!)
@@ -399,7 +411,7 @@ export function ReviewsInstagramSection() {
           trigger: track,
           start: "top top",
           end: "bottom bottom",
-          scrub: 0.55,
+          scrub: 0.75,
           invalidateOnRefresh: true,
         },
         onUpdate: () => {
@@ -727,7 +739,7 @@ export function ReviewsInstagramSection() {
     <div
       ref={trackRef}
       className={`relative w-full bg-[#0E0E0E] ${
-        isMobile ? "h-[1240svh]" : "h-[1720svh]"
+        isMobile ? "h-[1320svh]" : "h-[1720svh]"
       }`}
     >
       {/* Anchor ranges for navbar active highlights & scrollTo("#attractions" / "#reviews") */}
@@ -735,13 +747,13 @@ export function ReviewsInstagramSection() {
         id="attractions"
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0"
-        style={{ height: isMobile ? "239svh" : "620svh" }}
+        style={{ height: isMobile ? "316svh" : "620svh" }}
       />
       <div
         id="reviews"
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0"
-        style={{ top: isMobile ? "239svh" : "620svh" }}
+        style={{ top: isMobile ? "316svh" : "620svh" }}
       />
 
       <section
@@ -757,12 +769,13 @@ export function ReviewsInstagramSection() {
           className="pointer-events-none absolute inset-0 bg-[#FFFFFF] will-change-[opacity]"
         />
 
-        {/* Layer 1: Live WebGL Attractions Carousel (scroll-driven on desktop, swipeable on mobile) */}
+        {/* Layer 1: Live WebGL Attractions Carousel (aperture fan-out + desktop scroll / mobile swipe) */}
         <div ref={attractionsWrapRef} className="absolute inset-0 z-10">
           <AttractionsAtlasView
             splitRef={attractionsSplitRef}
             scrollMode={!isMobile}
             scrollControlRef={attractionsScrollRef}
+            entranceControlRef={attractionsEnterRef}
             background="transparent"
           />
         </div>

@@ -425,10 +425,10 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
         id="rooms"
         ref={trackRef}
         style={{ height: `${rooms.length * 100}svh` }}
-        className="relative z-[35] -mt-[40px] w-full rounded-t-[32px] bg-[#14110F] shadow-[0_-28px_80px_-20px_rgba(14,14,14,0.38)] md:-mt-[52px] md:rounded-t-[44px]"
+        className="relative z-[35] -mt-[100svh] w-full bg-[#14110F]"
       >
         <section
-          className="sticky top-0 h-[100dvh] w-full overflow-hidden rounded-t-[32px] bg-[#14110F] text-[#FFFFFF] md:rounded-t-[44px]"
+          className="sticky top-0 h-[100dvh] w-full overflow-hidden bg-[#14110F] text-[#FFFFFF]"
           aria-label="Rooms at Nayak's Sujay"
         >
         {/* Stacked Full-Screen Curtain Rooms (each room smoothly slides its own photos horizontally!) */}

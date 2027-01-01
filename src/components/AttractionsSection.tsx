@@ -7,19 +7,25 @@ import { SITE_CONFIG } from "@/data/siteConfig";
 /**
  * Nearby Attractions — Between Rooms and Reviews.
  * Pure neutral obsidian (#0E0E10) gallery stage matching the curved-lens reference:
- * subtle neutral spotlight (no orange background hue), crisp Cormorant Garamond
- * single-line titles, frosted dark-glass controls, and generous clearance below the
- * fixed Horizon wave navbar and left of the 52px corner scroll flower.
+ * subtle neutral spotlight, crisp Cormorant Garamond single-line titles, frosted
+ * dark-glass controls, and generous clearance below the fixed navbar and left of
+ * the 52px corner scroll flower.
  */
 export function AttractionsAtlasView({
   splitRef,
   scrollMode = false,
   scrollControlRef,
+  entranceControlRef,
   background = "#0E0E10",
 }: {
   splitRef?: React.MutableRefObject<((progress: number) => void) | null>;
   scrollMode?: boolean;
-  scrollControlRef?: React.MutableRefObject<((pos: number, enterT: number) => void) | null>;
+  scrollControlRef?: React.MutableRefObject<
+    ((pos: number, enterT: number, topAlpha?: number, ctlAlpha?: number) => void) | null
+  >;
+  entranceControlRef?: React.MutableRefObject<
+    ((enterT: number, topAlpha?: number, ctlAlpha?: number) => void) | null
+  >;
   background?: string;
 }) {
   return (
@@ -29,7 +35,7 @@ export function AttractionsAtlasView({
           font-family: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
         }
         .sujay-atlas .clc-glow {
-          background: radial-gradient(50% 42% at 50% 46%, rgba(255, 248, 240, 0.05), transparent 70%);
+          background: radial-gradient(50% 42% at 50% 46%, rgba(255, 248, 240, 0.055), transparent 70%);
         }
         .sujay-atlas .clc-top {
           top: clamp(96px, 11.5vh, 118px);
@@ -167,6 +173,7 @@ export function AttractionsAtlasView({
         splitRef={splitRef}
         scrollMode={scrollMode}
         scrollControlRef={scrollControlRef}
+        entranceControlRef={entranceControlRef}
       />
     </div>
   );

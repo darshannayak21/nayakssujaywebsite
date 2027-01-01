@@ -36,8 +36,14 @@ export type CurvedLensCarouselProps = {
   splitRef?: React.MutableRefObject<((progress: number) => void) | null>
   /** When true (desktop), vertical page scroll controls card progression with no mouse drag. */
   scrollMode?: boolean
-  /** Imperative scroll controller: (cardIndexFloat, enterT 0..1.5). */
-  scrollControlRef?: React.MutableRefObject<((pos: number, enterT: number) => void) | null>
+  /** Imperative scroll controller (desktop): (cardIndexFloat, enterT 0..1, topAlpha 0..1, ctlAlpha 0..1). */
+  scrollControlRef?: React.MutableRefObject<
+    ((pos: number, enterT: number, topAlpha?: number, ctlAlpha?: number) => void) | null
+  >
+  /** Imperative entrance controller (mobile swipeable mode): (enterT 0..1, topAlpha 0..1, ctlAlpha 0..1). */
+  entranceControlRef?: React.MutableRefObject<
+    ((enterT: number, topAlpha?: number, ctlAlpha?: number) => void) | null
+  >
 }
 
 // #region motion
@@ -76,15 +82,20 @@ export function cardSize(w: number, h: number): [number, number] {
 export function pad2(n: number): string {
   return n < 10 ? "0" + n : String(n)
 }
+/** Smoothstep 0..1 easing helper for calm editorial transitions. */
+function smoothstep(a: number, b: number, v: number): number {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
 // #endregion
 
 const VERT =
   "attribute vec2 aPos;" +
-  "uniform vec2 uRes;uniform vec2 uSize;uniform float uX;uniform float uBend;uniform float uVel;uniform float uIntro;uniform float uLift;" +
+  "uniform vec2 uRes;uniform vec2 uSize;uniform float uX;uniform float uBend;uniform float uVel;uniform float uLift;" +
+  "uniform float uCardY;uniform float uCardScale;" +
   "varying vec2 vUv;varying float vX;" +
   "void main(){" +
-  "vec2 p=vec2(uX+(aPos.x-.5)*uSize.x,(aPos.y-.5)*uSize.y);" +
-  "p.y-=(1.-uIntro)*uSize.y*.9;" +
+  "vec2 p=vec2(uX+(aPos.x-.5)*uSize.x*uCardScale,(aPos.y-.5)*uSize.y*uCardScale+uCardY);" +
   "vec2 n=p/(uRes*.5);" +
   "float x=clamp(n.x,-1.4,1.4);" +
   "n.y*=1.+uBend*x*x;" +
@@ -95,13 +106,14 @@ const VERT =
 
 const FRAG =
   "precision highp float;" +
-  "uniform sampler2D uTex;uniform vec2 uSize;uniform float uAspect;uniform float uVel;uniform float uIntro;uniform float uShift;uniform float uReady;" +
+  "uniform sampler2D uTex;uniform vec2 uSize;uniform float uAspect;uniform float uVel;uniform float uShift;uniform float uReady;" +
+  "uniform float uCardAlpha;uniform float uZoom;" +
   "varying vec2 vUv;varying float vX;" +
   "float box(vec2 q,vec2 b,float r){vec2 d=abs(q)-b+r;return length(max(d,0.))+min(max(d.x,d.y),0.)-r;}" +
   "void main(){" +
   "float a=uSize.x/uSize.y;vec2 uv=vUv-.5;" +
   "if(uAspect>a)uv.x*=a/uAspect;else uv.y*=uAspect/a;" +
-  "uv=uv/1.12+.5;uv.x+=uShift;" +
+  "uv=uv/uZoom+.5;uv.x+=uShift;" +
   "float ca=(.0012+.0045*vX*vX)*(1.+abs(uVel)*1.2);" +
   "vec3 c=vec3(texture2D(uTex,uv+vec2(ca,0.)).r,texture2D(uTex,uv).g,texture2D(uTex,uv-vec2(ca,0.)).b);" +
   "c=mix(vec3(.11,.11,.12),c,uReady);" +
@@ -110,7 +122,7 @@ const FRAG =
   "float rim=smoothstep(-5.,0.,d);" +
   "c+=rim*.10;" +
   "c+=.07*smoothstep(.55,1.,vUv.y)*(1.-abs(vX));" +
-  "float al=smoothstep(.75,-.75,d)*uIntro;" +
+  "float al=smoothstep(.75,-.75,d)*uCardAlpha;" +
   "gl_FragColor=vec4(c*al,al);}"
 
 const FONT =
@@ -130,21 +142,21 @@ const CSS =
   ".clc-copy{position:absolute;left:clamp(20px,4vw,48px);bottom:clamp(22px,4vw,44px);max-width:min(760px,74%);color:var(--clc-ink);pointer-events:none}" +
   ".clc-kicker{display:block;font-size:11px;letter-spacing:.24em;text-transform:uppercase;opacity:.55;margin-bottom:10px}" +
   ".clc-title{font-family:var(--clc-font);font-weight:400;font-size:clamp(38px,6.2vw,90px);line-height:1.05;letter-spacing:-.02em;margin:0;display:block}" +
-  ".clc-ch{display:inline-block;transform:translateY(115%) rotate(6deg);opacity:0;transition:transform .9s cubic-bezier(.2,.9,.1,1),opacity .6s ease}" +
+  ".clc-ch{display:inline-block;transform:translateY(115%);opacity:0;transition:transform .85s cubic-bezier(.22,1,.36,1),opacity .6s cubic-bezier(.22,1,.36,1)}" +
   ".clc-line{display:block;overflow:hidden;padding-top:.08em;padding-bottom:.20em;margin-top:-.08em;margin-bottom:-.12em}" +
   ".clc-in .clc-ch{transform:none;opacity:1}" +
-  ".clc-cap{display:block;margin-top:14px;font-size:14px;line-height:1.5;opacity:0;transform:translateY(10px);transition:opacity .7s ease .25s,transform .7s cubic-bezier(.2,.9,.1,1) .25s;max-width:48ch}" +
+  ".clc-cap{display:block;margin-top:14px;font-size:14px;line-height:1.5;opacity:0;transform:translateY(10px);transition:opacity .7s cubic-bezier(.22,1,.36,1) .18s,transform .7s cubic-bezier(.22,1,.36,1) .18s;max-width:48ch}" +
   ".clc-in .clc-cap{opacity:.66;transform:none}" +
   ".clc-ctl{position:absolute;right:clamp(20px,4vw,48px);bottom:clamp(22px,4vw,44px);display:flex;flex-direction:column;align-items:flex-end;gap:16px;color:var(--clc-ink)}" +
   ".clc-count{font-size:12px;letter-spacing:.18em;font-variant-numeric:tabular-nums;opacity:.8}" +
   ".clc-count i{font-style:normal;opacity:.45}" +
   ".clc-bar{width:132px;height:2px;border-radius:2px;background:color-mix(in srgb,var(--clc-ink) 16%,transparent);overflow:hidden}" +
-  ".clc-bar>span{display:block;height:100%;width:100%;background:var(--clc-ink);transform-origin:0 50%;transition:transform .7s cubic-bezier(.2,.9,.1,1)}" +
+  ".clc-bar>span{display:block;height:100%;width:100%;background:var(--clc-ink);transform-origin:0 50%;transition:transform .7s cubic-bezier(.22,1,.36,1)}" +
   ".clc-btns{display:flex;gap:10px}" +
   ".clc-btn{width:46px;height:46px;border-radius:999px;display:grid;place-items:center;color:var(--clc-ink);cursor:pointer;" +
   "background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.14);" +
   "box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px -10px rgba(0,0,0,.7);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);" +
-  "transition:transform .35s cubic-bezier(.3,1.6,.5,1),background .3s ease,border-color .3s ease}" +
+  "transition:transform .45s cubic-bezier(.22,1,.36,1),background .3s cubic-bezier(.22,1,.36,1),border-color .3s cubic-bezier(.22,1,.36,1)}" +
   ".clc-btn:hover{transform:translateY(-2px) scale(1.06);background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.06));border-color:rgba(255,255,255,.3)}" +
   ".clc-btn:active{transform:scale(.94)}" +
   ".clc-btn:focus-visible{outline:2px solid var(--clc-ink);outline-offset:3px}" +
@@ -200,7 +212,7 @@ function Chars({ text, base }: { text: string; base: number }) {
   )
 }
 
-/** The caption block. Mounted fresh per slide, then flipped on next frame so the letters rise. */
+/** The caption block. Smoothly reveals when `shown` flips true and hides when false on reverse scroll. */
 function Copy({ slide, shown }: { slide: LensSlide; shown: boolean }) {
   const [on, setOn] = React.useState(false)
   React.useEffect(() => {
@@ -209,7 +221,7 @@ function Copy({ slide, shown }: { slide: LensSlide; shown: boolean }) {
     return () => cancelAnimationFrame(id)
   }, [shown])
   return (
-    <div className={"clc-copy" + (on ? " clc-in" : "")} aria-live="polite">
+    <div className={"clc-copy" + (on && shown ? " clc-in" : "")} aria-live="polite">
       {slide.kicker ? <span className="clc-kicker">{slide.kicker}</span> : null}
       <h2 className="clc-title">
         <span className="clc-line">
@@ -233,6 +245,7 @@ export default function CurvedLensCarousel({
   splitRef,
   scrollMode = false,
   scrollControlRef,
+  entranceControlRef,
 }: CurvedLensCarouselProps) {
   const n = slides.length
   const rootRef = React.useRef(null as HTMLDivElement | null)
@@ -260,7 +273,6 @@ export default function CurvedLensCarousel({
     const gl = canvas.getContext("webgl", { premultipliedAlpha: true, antialias: true, alpha: true })
     if (!gl) {
       setNoGL(true)
-      setShown(true)
       return
     }
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -271,7 +283,6 @@ export default function CurvedLensCarousel({
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
       console.warn("3d-curved-carousel: " + gl.getProgramInfoLog(prog))
       setNoGL(true)
-      setShown(true)
       return
     }
     gl.useProgram(prog)
@@ -283,7 +294,22 @@ export default function CurvedLensCarousel({
     gl.enableVertexAttribArray(loc)
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
     const u: GLState["u"] = {}
-    for (const k of ["uRes", "uSize", "uX", "uBend", "uVel", "uIntro", "uTex", "uAspect", "uShift", "uReady", "uLift"]) u[k] = gl.getUniformLocation(prog, k)
+    for (const k of [
+      "uRes",
+      "uSize",
+      "uX",
+      "uBend",
+      "uVel",
+      "uTex",
+      "uAspect",
+      "uShift",
+      "uReady",
+      "uLift",
+      "uCardY",
+      "uCardScale",
+      "uCardAlpha",
+      "uZoom",
+    ]) u[k] = gl.getUniformLocation(prog, k)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.activeTexture(gl.TEXTURE0)
@@ -317,28 +343,37 @@ export default function CurvedLensCarousel({
       const load = (src: string, retried: boolean) => {
         const img = new Image()
         if (isCrossOrigin) img.crossOrigin = "anonymous"
-        img.onload = () => upload(img)
+        img.decoding = "async"
+        const finishDecode = () => {
+          if (disposed) return
+          if (typeof img.decode === "function") {
+            img.decode().catch(() => {}).finally(() => upload(img))
+          } else {
+            upload(img)
+          }
+        }
+        img.onload = finishDecode
         img.onerror = () => {
           if (disposed || retried) return
           const sep = s.image.includes("?") ? "&" : "?"
           load(s.image + sep + "retry=" + Date.now(), true)
         }
         img.src = src
-        if (img.complete && img.naturalWidth > 0) upload(img)
+        if (img.complete && img.naturalWidth > 0) finishDecode()
       }
       load(s.image, false)
       return entry
     })
 
-    // Stage size, measured on resize only; the frame loop reads these numbers.
-    const dialFrom = !scrollMode && n >= 2 ? -Math.min(2, n - 1) : 0
+    // Stage size & calm aperture + symmetric fan-out entrance state
+    const externalEntrance = Boolean(scrollControlRef || entranceControlRef)
     let W = 1, H = 1, dpr = 1, cw = 1, ch = 1, gap = 1
-    let pos = reduced.matches ? 0 : scrollMode ? -0.35 : dialFrom, vel = 0, target = 0
-    let intro = reduced.matches ? 1 : scrollMode ? 0 : 0
-    let introStart = -1
-    let introPlayed = reduced.matches || scrollMode
-    let dialing = false
-    let dialStart = -1
+    let pos = 0, vel = 0, target = 0
+    let enter = reduced.matches ? 1 : 0
+    let topAlpha = reduced.matches ? 1 : externalEntrance ? 0 : 1
+    let ctlAlpha = reduced.matches ? 1 : externalEntrance ? 0 : 1
+    let enterStart = -1
+    let introPlayed = reduced.matches || externalEntrance
     let shownSent = reduced.matches
     let split = 0
     let dragging = false, dragX = 0, dragY = 0, dragPos = 0, lastX = 0, lastT = 0, flick = 0
@@ -358,10 +393,35 @@ export default function CurvedLensCarousel({
       setShown(false)
     }
 
-    const cancelDial = () => {
-      if (!dialing) return
-      dialing = false
-      revealCopy()
+    const syncHud = () => {
+      const p = split
+      const hudSplit = Math.max(0, 1 - Math.min(1, p * 1.45))
+      const shiftPx = p * Math.min(W * 0.62, 760)
+      const leftTf = p === 0 ? "" : `translate3d(${(-shiftPx).toFixed(1)}px, 0, 0)`
+      const rightTf = p === 0 ? "" : `translate3d(${shiftPx.toFixed(1)}px, 0, 0)`
+      const topLift = (1 - topAlpha) * 10
+      const topLeftTf = p === 0 && topLift <= 0.1 ? "" : `translate3d(${(-shiftPx).toFixed(1)}px, ${topLift.toFixed(1)}px, 0)`
+      const topRightTf = p === 0 && topLift <= 0.1 ? "" : `translate3d(${shiftPx.toFixed(1)}px, ${topLift.toFixed(1)}px, 0)`
+
+      if (topLeftRef.current) {
+        topLeftRef.current.style.transform = topLeftTf
+        topLeftRef.current.style.opacity = String((topAlpha * hudSplit).toFixed(3))
+      }
+      if (topRightRef.current) {
+        topRightRef.current.style.transform = topRightTf
+        topRightRef.current.style.opacity = String((topAlpha * hudSplit).toFixed(3))
+      }
+      if (copyWrapRef.current) {
+        copyWrapRef.current.style.transform = leftTf
+        copyWrapRef.current.style.opacity = String(hudSplit.toFixed(3))
+      }
+      if (ctlRef.current) {
+        ctlRef.current.style.transform = rightTf
+        ctlRef.current.style.opacity = String((ctlAlpha * hudSplit).toFixed(3))
+      }
+      const glowA = smoothstep(0, 0.6, enter) * (1 - p)
+      if (glowRef.current) glowRef.current.style.opacity = String(glowA.toFixed(3))
+      if (grainRef.current) grainRef.current.style.opacity = p === 0 ? "" : String(0.07 * (1 - p))
     }
 
     const resize = (w: number, h: number) => {
@@ -373,6 +433,7 @@ export default function CurvedLensCarousel({
       ;[cw, ch] = cardSize(W, H)
       gap = cw * 0.14
       gl.viewport(0, 0, canvas.width, canvas.height)
+      syncHud()
       kick()
     }
 
@@ -381,9 +442,12 @@ export default function CurvedLensCarousel({
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
       if (split >= 0.999) return
+      const enterE = reduced.matches ? 1 : enter
+      // Optical lens curvature breathes smoothly open as the gallery deck fans out
+      const activeBend = bend * (0.35 + 0.65 * smoothstep(0.15, 0.95, enterE))
       gl.uniform2f(u.uRes, W, H)
       gl.uniform2f(u.uSize, cw, ch)
-      gl.uniform1f(u.uBend, bend)
+      gl.uniform1f(u.uBend, activeBend)
       gl.uniform1f(u.uVel, reduced.matches ? 0 : Math.max(-1, Math.min(1, vel * 0.12)))
       gl.uniform1f(u.uLift, W < 640 ? 0.24 : 0.04)
       gl.activeTexture(gl.TEXTURE0)
@@ -391,18 +455,58 @@ export default function CurvedLensCarousel({
       const step = cw + gap
       const spreadLeft = split * (W * 0.56 + cw * 1.15)
       const spreadRight = split * (W * 0.56 + cw * 1.15 + step * 0.5)
+
+      // Build visible list sorted outer -> center so center card glides cleanly in front during fan-out
+      const visibleCards: { i: number; d: number; absD: number }[] = []
       for (let i = 0; i < n; i++) {
         const d = offsetOf(i, pos, n)
         const baseX = d * step
         if (Math.abs(baseX) > W * 0.5 + step * 1.5) continue
         const x = baseX + (d < -0.5 ? -spreadLeft : spreadRight)
         if (Math.abs(x) > W * 0.72 + cw) continue
-        const order = Math.abs(d)
-        const t = Math.max(0, Math.min(1, (intro - order * 0.12) / 0.6))
-        const e = 1 - Math.pow(1 - t, 3)
+        visibleCards.push({ i, d, absD: Math.abs(d) })
+      }
+      if (enterE < 0.999) {
+        visibleCards.sort((a, b) => b.absD - a.absD)
+      }
+
+      for (const { i, d, absD } of visibleCards) {
+        const baseX = d * step
+        let x = baseX + (d < -0.5 ? -spreadLeft : spreadRight)
+        let cardY = 0
+        let cardScale = 1
+        let cardAlpha = 1
+        let zoom = 1.12
+
+        if (enterE < 0.999) {
+          if (absD < 0.5) {
+            // Center hero card: calm aperture focus-in + gentle image zoom settle
+            const cT = Math.max(0, Math.min(1, enterE / 0.58))
+            const cE = cT * cT * (3 - 2 * cT)
+            cardY = (1 - cE) * -ch * 0.08
+            cardScale = 0.86 + 0.14 * cE
+            cardAlpha = smoothstep(0, 0.55, cT)
+            zoom = 1.12 + (1 - cE) * 0.08
+          } else {
+            // Neighbor cards: glide calmly outward from behind the center card like a silk print deck
+            const delay = Math.min(0.36, 0.18 + (absD - 1) * 0.1)
+            const oT = Math.max(0, Math.min(1, (enterE - delay) / (1 - delay)))
+            const oE = 1 - Math.pow(1 - oT, 2.6)
+            x = d * step * (0.28 + 0.72 * oE) + (d < -0.5 ? -spreadLeft : spreadRight)
+            cardY = (1 - oE) * -ch * 0.05
+            cardScale = 0.88 + 0.12 * oE
+            cardAlpha = smoothstep(0, 0.45, oT)
+            zoom = 1.12 + (1 - oE) * 0.05
+          }
+          if (cardAlpha <= 0.002) continue
+        }
+
         gl.bindTexture(gl.TEXTURE_2D, tex[i].t)
         gl.uniform1f(u.uX, x)
-        gl.uniform1f(u.uIntro, e)
+        gl.uniform1f(u.uCardY, cardY)
+        gl.uniform1f(u.uCardScale, cardScale)
+        gl.uniform1f(u.uCardAlpha, cardAlpha)
+        gl.uniform1f(u.uZoom, zoom)
         gl.uniform1f(u.uAspect, tex[i].aspect)
         gl.uniform1f(u.uReady, tex[i].ready ? 1 : 0)
         gl.uniform1f(u.uShift, Math.max(-0.05, Math.min(0.05, -d * 0.035)))
@@ -414,13 +518,11 @@ export default function CurvedLensCarousel({
       if (disposed) return
       const p = raw <= 0.002 ? 0 : raw >= 0.998 ? 1 : Math.max(0, Math.min(1, raw))
       split = p
-      if (p > 0.02 && !introPlayed) {
+      if (p > 0.02 && enter < 1) {
         introPlayed = true
-        intro = 1
-        dialing = false
-        revealCopy()
-      } else if (p > 0.02 && dialing) {
-        dialing = false
+        enter = 1
+        topAlpha = 1
+        ctlAlpha = 1
         revealCopy()
       }
       if (p > 0.001 && dragging) {
@@ -433,76 +535,103 @@ export default function CurvedLensCarousel({
       canvas.style.pointerEvents = interactive ? "auto" : "none"
       root.style.pointerEvents = interactive ? "auto" : "none"
 
-      if (p === 0) {
-        if (topLeftRef.current) {
-          topLeftRef.current.style.transform = ""
-          topLeftRef.current.style.opacity = ""
-        }
-        if (copyWrapRef.current) {
-          copyWrapRef.current.style.transform = ""
-          copyWrapRef.current.style.opacity = ""
-        }
-        if (topRightRef.current) {
-          topRightRef.current.style.transform = ""
-          topRightRef.current.style.opacity = ""
-        }
-        if (ctlRef.current) {
-          ctlRef.current.style.transform = ""
-          ctlRef.current.style.opacity = ""
-        }
-        if (glowRef.current) glowRef.current.style.opacity = ""
-        if (grainRef.current) grainRef.current.style.opacity = ""
-        draw()
-        if (visible && (introPlayed || reduced.matches)) kick()
-        return
-      }
-
-      const shiftPx = p * Math.min(W * 0.62, 760)
-      const hudAlpha = String(Math.max(0, 1 - Math.min(1, p * 1.45)))
-      const leftTf = `translate3d(${(-shiftPx).toFixed(1)}px, 0, 0)`
-      const rightTf = `translate3d(${shiftPx.toFixed(1)}px, 0, 0)`
-      if (topLeftRef.current) {
-        topLeftRef.current.style.transform = leftTf
-        topLeftRef.current.style.opacity = hudAlpha
-      }
-      if (copyWrapRef.current) {
-        copyWrapRef.current.style.transform = leftTf
-        copyWrapRef.current.style.opacity = hudAlpha
-      }
-      if (topRightRef.current) {
-        topRightRef.current.style.transform = rightTf
-        topRightRef.current.style.opacity = hudAlpha
-      }
-      if (ctlRef.current) {
-        ctlRef.current.style.transform = rightTf
-        ctlRef.current.style.opacity = hudAlpha
-      }
-      const bgFade = String(Math.max(0, 1 - p))
-      if (glowRef.current) glowRef.current.style.opacity = bgFade
-      if (grainRef.current) grainRef.current.style.opacity = String(0.07 * (1 - p))
-
+      syncHud()
       draw()
+      if (p === 0 && visible) kick()
     }
 
     if (splitRef) splitRef.current = applySplit
 
-    // Imperative scroll-driven control on desktop (zero mouse drag, 100% reversible)
-    const applyScrollControl = (nextPos: number, enterT: number) => {
+    // Imperative scroll-driven control on desktop (entrance + 10-card tour)
+    const applyScrollControl = (
+      nextPos: number,
+      nextEnter: number,
+      nextTop = smoothstep(0, 0.25, nextEnter),
+      nextCtl = smoothstep(0.68, 1, nextEnter)
+    ) => {
       if (disposed || !scrollMode) return
-      const clampedEnter = Math.max(0, Math.min(1.5, enterT))
       const delta = nextPos - pos
       if (Math.abs(delta) > 0.0005) {
         vel = Math.max(-5, Math.min(5, vel * 0.45 + delta * 14))
       }
       pos = nextPos
       target = nextPos
-      intro = clampedEnter
+      enter = Math.max(0, Math.min(1, nextEnter))
+      topAlpha = Math.max(0, Math.min(1, nextTop))
+      ctlAlpha = Math.max(0, Math.min(1, nextCtl))
       introPlayed = true
-      dialing = false
-      if (clampedEnter >= 0.48) {
-        revealCopy()
-      } else if (clampedEnter < 0.25) {
-        hideCopy()
+      if (ctlAlpha >= 0.15) revealCopy()
+      else if (ctlAlpha <= 0.05) hideCopy()
+      const idx = wrap(Math.round(pos), n)
+      if (idx !== current) {
+        current = idx
+        setIndex(idx)
+        onChangeRef.current?.(idx)
+      }
+      syncHud()
+      draw()
+      kick()
+    }
+    if (scrollControlRef) {
+      scrollControlRef.current = scrollMode ? applyScrollControl : null
+    }
+
+    // Imperative mobile entrance (once settled, swipe + arrows take over)
+    const applyEntranceControl = (
+      nextEnter: number,
+      nextTop = smoothstep(0, 0.25, nextEnter),
+      nextCtl = smoothstep(0.68, 1, nextEnter)
+    ) => {
+      if (disposed || scrollMode) return
+      const clampedE = Math.max(0, Math.min(1, nextEnter))
+      if (clampedE < 0.96 && (pos !== 0 || target !== 0)) {
+        pos = clampedE < 0.8 ? 0 : pos * clampedE
+        target = 0
+        vel = 0
+        const idx = wrap(Math.round(pos), n)
+        if (idx !== current) {
+          current = idx
+          setIndex(idx)
+          onChangeRef.current?.(idx)
+        }
+      }
+      enter = clampedE
+      topAlpha = Math.max(0, Math.min(1, nextTop))
+      ctlAlpha = Math.max(0, Math.min(1, nextCtl))
+      introPlayed = true
+      if (ctlAlpha >= 0.15) revealCopy()
+      else if (ctlAlpha <= 0.05) hideCopy()
+      syncHud()
+      draw()
+      kick()
+    }
+    if (entranceControlRef) {
+      entranceControlRef.current = !scrollMode ? applyEntranceControl : null
+    }
+
+    const frame = (now: number) => {
+      raf = 0
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60
+      last = now
+      if (!externalEntrance && enter < 1) {
+        if (enterStart < 0) enterStart = now
+        enter = Math.min(1, (now - enterStart) / 1100)
+        topAlpha = smoothstep(0, 0.28, enter)
+        ctlAlpha = smoothstep(0.65, 1, enter)
+        if (ctlAlpha >= 0.15) revealCopy()
+        syncHud()
+      }
+      if (scrollMode) {
+        vel *= Math.pow(0.04, dt)
+        if (Math.abs(vel) < 0.01) vel = 0
+      } else if (!dragging) {
+        if (reduced.matches) {
+          pos = target
+          vel = 0
+          revealCopy()
+        } else {
+          ;[pos, vel] = springStep(pos, vel, target, dt)
+        }
       }
       const idx = wrap(Math.round(pos), n)
       if (idx !== current) {
@@ -511,61 +640,12 @@ export default function CurvedLensCarousel({
         onChangeRef.current?.(idx)
       }
       draw()
-      kick()
-    }
-    if (scrollControlRef) {
-      scrollControlRef.current = scrollMode ? applyScrollControl : null
-    }
-
-    const frame = (now: number) => {
-      raf = 0
-      const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60
-      last = now
-      if (!scrollMode && intro < 1) {
-        if (introStart < 0) introStart = now
-        intro = Math.min(1.5, (now - introStart) / 900)
-        if (intro >= 1.5) intro = 1
-      }
-      if (scrollMode) {
-        // Gently relax bend velocity back to 0 when vertical scrolling stops
-        vel *= Math.pow(0.04, dt)
-        if (Math.abs(vel) < 0.01) vel = 0
-      } else if (!dragging) {
-        if (reduced.matches) {
-          pos = target
-          vel = 0
-          dialing = false
-          revealCopy()
-        } else if (dialing) {
-          // Brief pause as cards spawn, then a weighted clock-dial roll settling on slide 01
-          if (dialStart < 0) dialStart = now
-          if (now - dialStart >= 160) {
-            ;[pos, vel] = springStep(pos, vel, target, dt, 5.0)
-            if (Math.abs(target - pos) < 0.45) revealCopy()
-            if (Math.abs(target - pos) < 0.01 && Math.abs(vel) < 0.02) {
-              dialing = false
-            }
-          }
-        } else {
-          ;[pos, vel] = springStep(pos, vel, target, dt)
-        }
-      }
-      if (!dialing) {
-        const idx = wrap(Math.round(pos), n)
-        if (idx !== current) {
-          current = idx
-          setIndex(idx)
-          onChangeRef.current?.(idx)
-        }
-      }
-      draw()
       const settled = scrollMode
         ? Math.abs(vel) < 0.01
         : !dragging &&
-          !dialing &&
           Math.abs(target - pos) < 0.0005 &&
           Math.abs(vel) < 0.001 &&
-          (intro >= 1 || reduced.matches)
+          (enter >= 1 || externalEntrance || reduced.matches)
       if (settled) {
         if (!scrollMode) pos = target
         draw()
@@ -580,15 +660,13 @@ export default function CurvedLensCarousel({
     }
 
     api.current.go = (dir: number) => {
-      if (split > 0.04 || scrollMode) return
-      cancelDial()
+      if (split > 0.04 || scrollMode || enter < 0.96) return
       target = Math.round(target) + dir
       kick()
     }
 
     const onDown = (e: PointerEvent) => {
-      if (scrollMode || (e.pointerType === "mouse" && e.button !== 0) || split > 0.04) return
-      cancelDial()
+      if (scrollMode || enter < 0.96 || (e.pointerType === "mouse" && e.button !== 0) || split > 0.04) return
       dragging = true
       activePointerId = e.pointerId
       axisLock = e.pointerType === "mouse" ? "x" : null
@@ -660,12 +738,14 @@ export default function CurvedLensCarousel({
     }
     const onMotion = () => {
       if (reduced.matches) {
-        intro = 1
+        enter = 1
+        topAlpha = 1
+        ctlAlpha = 1
         pos = target
         vel = 0
-        dialing = false
         introPlayed = true
         revealCopy()
+        syncHud()
       }
       kick()
     }
@@ -692,24 +772,18 @@ export default function CurvedLensCarousel({
           last = 0
           return
         }
-        if (!scrollMode && !introPlayed && (entry.intersectionRatio >= 0.25 || reduced.matches)) {
+        if (!externalEntrance && !introPlayed && (entry.intersectionRatio >= 0.25 || reduced.matches)) {
           introPlayed = true
           if (reduced.matches) {
-            intro = 1
-            pos = 0
-            vel = 0
-            dialing = false
+            enter = 1
+            topAlpha = 1
+            ctlAlpha = 1
             revealCopy()
           } else {
-            intro = 0
-            introStart = -1
-            pos = dialFrom
-            vel = 0
-            target = 0
-            dialing = dialFrom !== 0
-            dialStart = -1
-            if (!dialing) revealCopy()
+            enter = 0
+            enterStart = -1
           }
+          syncHud()
         }
         kick()
       },
@@ -721,6 +795,7 @@ export default function CurvedLensCarousel({
       disposed = true
       if (splitRef) splitRef.current = null
       if (scrollControlRef) scrollControlRef.current = null
+      if (entranceControlRef) entranceControlRef.current = null
       cancelAnimationFrame(raf)
       ro.disconnect()
       io.disconnect()
@@ -735,7 +810,7 @@ export default function CurvedLensCarousel({
       gl.deleteBuffer(buf)
       gl.deleteProgram(prog)
     }
-  }, [n, slides, bend, splitRef, scrollMode, scrollControlRef])
+  }, [n, slides, bend, splitRef, scrollMode, scrollControlRef, entranceControlRef])
 
   const slide = slides[index] ?? slides[0]
   if (!slide) return null
@@ -800,6 +875,15 @@ export default function CurvedLensCarousel({
           </div>
         )}
       </div>
+      <ul className="clc-sr">
+        {slides.map((s, i) => (
+          <li key={`${s.title}-${i}`}>
+            <span>{s.kicker ? `${s.kicker}: ` : ""}{s.title}</span>
+            {s.caption ? <span> — {s.caption}</span> : null}
+            {s.alt ? <span> ({s.alt})</span> : null}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
