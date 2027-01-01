@@ -184,8 +184,15 @@ export function ReviewsInstagramSection() {
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  // Recompute downstream ScrollTriggers whenever mobile/desktop track height switches (1240svh vs 1720svh)
+  // Recompute downstream ScrollTriggers ONLY when mobile/desktop track height actually flips (1240svh vs 1720svh)
+  const prevIsMobileRef = useRef<boolean | null>(null);
   useEffect(() => {
+    if (prevIsMobileRef.current === null) {
+      prevIsMobileRef.current = isMobile;
+      return;
+    }
+    if (prevIsMobileRef.current === isMobile) return;
+    prevIsMobileRef.current = isMobile;
     const id = requestAnimationFrame(() => ScrollTrigger.refresh());
     return () => cancelAnimationFrame(id);
   }, [isMobile]);
@@ -344,7 +351,8 @@ export function ReviewsInstagramSection() {
 
       const syncLayersFromProgress = (tp: number) => {
         // Desktop: 100% scroll-driven entrance + sequential tour through ALL 10 attraction cards
-        if (!isMobile) {
+        // (skip redundant WebGL redraws once Attractions is hidden behind Reviews / Instagram)
+        if (!isMobile && tp <= r(0.205)) {
           const rawEnter = Math.max(0, Math.min(1, tp / 0.052));
           const enterT = enterEase(rawEnter) * 1.5;
           const rawTour = Math.max(0, Math.min(1, (tp - 0.044) / 0.292));
@@ -482,6 +490,9 @@ export function ReviewsInstagramSection() {
           end: "bottom bottom",
           scrub: 0.55,
           invalidateOnRefresh: true,
+          onRefresh: (self) => {
+            syncLayersFromProgress(self.progress);
+          },
         },
         onUpdate: () => {
           syncLayersFromProgress(tl.progress());
@@ -731,8 +742,42 @@ export function ReviewsInstagramSection() {
         r(0.98)
       );
 
-      // Sync initial frame cleanly so mobile never flashes Attractions or title before first scroll tick
-      syncLayersFromProgress(tl.progress());
+      // Sync initial frame from ScrollTrigger's real position (avoids tp=0 flash on resize/HMR)
+      syncLayersFromProgress(tl.scrollTrigger ? tl.scrollTrigger.progress : tl.progress());
+
+      const trackEl = trackRef.current;
+      const stageEl = stageRef.current;
+      const attractionsEl = attractionsWrapRef.current;
+      const phoneEl = phoneWrapperRef.current;
+      const revSidesEl = revSidesWrapRef.current;
+      const revMobHeadEl = revMobileHeadRef.current;
+      const instaEl = instaTextRef.current;
+
+      return () => {
+        if (trackEl) trackEl.style.backgroundColor = "";
+        if (stageEl) stageEl.style.backgroundColor = "";
+        if (attractionsEl) {
+          attractionsEl.style.opacity = "";
+          attractionsEl.style.visibility = "";
+          attractionsEl.style.pointerEvents = "";
+        }
+        if (phoneEl) {
+          phoneEl.style.transform = "";
+          phoneEl.style.visibility = "";
+          phoneEl.style.pointerEvents = "";
+        }
+        if (revSidesEl) {
+          revSidesEl.style.opacity = "";
+          revSidesEl.style.visibility = "";
+        }
+        if (revMobHeadEl) {
+          revMobHeadEl.style.opacity = "";
+          revMobHeadEl.style.transform = "";
+        }
+        if (instaEl) {
+          instaEl.style.visibility = "";
+        }
+      };
     },
     { scope: trackRef, dependencies: [prefersReducedMotion, isMobile] }
   );
