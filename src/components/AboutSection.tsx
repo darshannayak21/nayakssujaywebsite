@@ -1,15 +1,17 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { SplitText } from "gsap/SplitText";
 import { CustomEase } from "gsap/CustomEase";
 import { useGSAP } from "@gsap/react";
+import { Check, Copy, Pause, Play } from "lucide-react";
 import { MagneticButton } from "./MagneticButton";
+import { SujayFlower } from "./SujayFlower";
 import { useSmoothScroll } from "./SmoothScrollProvider";
+import { SITE_CONFIG } from "@/data/siteConfig";
 
-gsap.registerPlugin(ScrollTrigger, SplitText, CustomEase, useGSAP);
+gsap.registerPlugin(ScrollTrigger, CustomEase, useGSAP);
 
 if (!gsap.parseEase("sujay")) {
   CustomEase.create("sujay", "0.22, 1, 0.36, 1");
@@ -19,248 +21,239 @@ interface AboutSectionProps {
   onOpenDetailsPrompt?: () => void;
 }
 
-const ARCH_PHOTO_SRC = "/hero-hotel-mobile.jpg";
 const ARCH_VIDEO_SRC = "/hero-temple.mp4";
 const ARCH_VIDEO_POSTER = "/hero-temple.jpg";
-const ARCH_BORDER_RADIUS = "0px 26% 0px 26%";
-
-const PROGRESS_TICKS = ["01", "02", "03"] as const;
-
-interface ChapterStatProps {
-  value: number;
-  suffix?: string;
-  label: string;
-  portal?: boolean;
-  compact?: boolean;
-  statKey: string;
-}
-
-function ChapterStat({
-  value,
-  suffix,
-  label,
-  portal = false,
-  compact = false,
-  statKey,
-}: ChapterStatProps) {
-  return (
-    <div data-stat-item className="flex flex-col gap-1.5 md:gap-2">
-      <div
-        data-portal-numeral={portal ? "true" : undefined}
-        className={`flex w-fit items-baseline gap-1 font-serif font-light leading-none tracking-[-0.03em] text-[#E3593C] tabular-nums ${
-          compact
-            ? "text-[clamp(1.75rem,6.4vw,2.15rem)] md:text-[clamp(2.85rem,4.3vw,4.1rem)]"
-            : "text-[clamp(2.4rem,8vw,3.1rem)] md:text-[clamp(3.35rem,5.2vw,4.85rem)]"
-        }`}
-      >
-        <span data-roll-key={statKey} data-roll-target={value}>
-          {value}
-        </span>
-        {suffix ? (
-          <span className="font-serif text-[0.44em] font-light italic text-[#E3593C]">
-            {suffix}
-          </span>
-        ) : null}
-      </div>
-      <span
-        aria-hidden="true"
-        data-stat-line
-        className="block h-px w-8 bg-[#14110F]/20 origin-left md:w-12"
-      />
-      <span
-        data-portal-label={portal ? "true" : undefined}
-        className="w-fit font-sans text-[9.5px] font-medium tracking-[0.18em] text-[#14110F]/64 uppercase md:text-[11px] md:tracking-[0.2em]"
-      >
-        {label}
-      </span>
-    </div>
-  );
-}
+/** Trim source clip's baked-in 6.0s double-Gopuram crossfade for a clean loop */
+const CLEAN_LOOP_END = 5.35;
 
 /**
- * Exact pure-vector SVG paths extracted from Cormorant Garamond 300 (`tabular-nums`:
- * `glyph00007` + `glyph00008`, `letter-spacing: -0.03em`, `upm: 1000`, `USE_TYPO_METRICS`).
- * Using real Bézier paths instead of `<text>` eliminates Chrome's font-hinting /
- * kerning drift during extreme `viewBox` zooms AND renders 100% razor-sharp at any scale.
+ * Scroll timeline (0..1 of the native sticky track):
+ *   0.00 - 0.56  Full crisp hold at 100% visibility (pure horizontal left/right glide
+ *                plays automatically on entry from Hero "S" — zero vertical slide-up!)
+ *   0.56 - 0.96  Luminous layered #E3593C coastal wave sweeps upward into AmenitiesSection
+ *   0.96 - 1.00  Solid #E3593C hold -> seamless handoff via sujay:about-zoom-state
  */
-const GLYPH_2_PATH =
-  "M93 -12Q158 -62 202.5 -101.5Q247 -141 274.0 -172.5Q301 -204 313.5 -232.0Q326 -260 326 -288Q326 -331 299.5 -355.0Q273 -379 234 -379Q194 -379 164.5 -349.0Q135 -319 118 -258Q117 -256 111.0 -257.0Q105 -258 106 -261L144 -408Q145 -411 151.0 -409.5Q157 -408 155 -406Q151 -390 156.5 -385.0Q162 -380 169 -380Q184 -380 209.5 -389.5Q235 -399 270 -399Q321 -399 350.0 -371.0Q379 -343 379 -299Q379 -274 367.5 -248.5Q356 -223 331.0 -194.0Q306 -165 265.0 -129.5Q224 -94 164 -48Q160 -45 162.0 -43.0Q164 -41 168 -41Q246 -41 293.0 -42.5Q340 -44 364.5 -50.0Q389 -56 399.5 -70.5Q410 -85 416 -110Q417 -112 422.5 -111.5Q428 -111 428 -109L414 -11Q414 -7 411.5 -3.5Q409 0 405 0Q334 0 254.5 0.0Q175 0 100 0Q96 0 93.0 -4.0Q90 -8 93 -12Z";
-const GLYPH_6_PATH =
-  "M775.0 -282Q824.0 -282 852.5 -264.0Q881.0 -246 894.0 -218.0Q907.0 -190 907.0 -159Q907.0 -112 880.0 -72.5Q853.0 -33 808.5 -10.0Q764.0 13 709.0 13Q626.0 13 577.0 -44.5Q528.0 -102 528.0 -208Q528.0 -301 569.5 -390.5Q611.0 -480 690.0 -551.5Q769.0 -623 879.0 -661Q883.0 -662 885.0 -657.0Q887.0 -652 884.0 -650Q784.0 -606 717.0 -535.5Q650.0 -465 616.5 -384.0Q583.0 -303 583.0 -226Q583.0 -165 601.0 -115.0Q619.0 -65 653.5 -35.0Q688.0 -5 737.0 -5Q788.0 -5 820.0 -39.0Q852.0 -73 852.0 -133Q852.0 -185 826.5 -221.0Q801.0 -257 746.0 -257Q718.0 -257 693.5 -245.0Q669.0 -233 639.0 -206Q637.0 -203 632.0 -206.5Q627.0 -210 629.0 -213Q656.0 -247 693.0 -264.5Q730.0 -282 775.0 -282Z";
-const GLYPH_UPM = 1000;
-const GLYPH_26_CENTER_X = 461;
-const GLYPH_26_CENTER_Y = -318.5;
-// Exact 2D EDT pole of inaccessibility inside the thickest solid orange stroke of "6"
-// (verified radius = 29.83 font units, 0 non-fill pixels inside circle)
-const POLE_6_X = 562;
-const POLE_6_Y = -145;
-const POLE_6_SAFE_R = 25;
+const P = {
+  waveStart: 0.56,
+  waveEnd: 0.96,
+};
+
+/** Vertical landmark bands aligned to hero-temple.mp4 — linked bidirectionally to inline prose words */
+type BandId = 0 | 1 | 2;
+
+const ELEVATION_MARKERS: ReadonlyArray<{
+  id: BandId;
+  pct: number;
+  bandTop: number;
+  bandHeight: number;
+  label: string;
+  accent: boolean;
+}> = [
+  { id: 0, pct: 12, bandTop: 3, bandHeight: 19, label: "Arabian Sea · 123 ft Shiva", accent: false },
+  { id: 1, pct: 29, bandTop: 19, bandHeight: 23, label: "Raja Gopuram", accent: false },
+  { id: 2, pct: 76, bandTop: 68, bandHeight: 18, label: "Nayak's Sujay", accent: true },
+];
 
 /**
- * ABOUT — Single pinned stage (100svh, ScrollTrigger pin + scrub: 0.8):
- * - Desktop: +=500% scroll length, two columns (arch window + text column).
- * - Mobile:  +=400% scroll length, arch on top (~62svh) + text underneath (~30svh).
- * - Master timeline p = 0 -> 1:
- *   0.00-0.10 Intro manifesto (real line-mask rise) + hotel photo inside arch
- *   0.10-0.25 Window opens: arch moves center-left, photo crossfades to video, label fades in
- *   0.25-0.45 Chapter 01: The temple (123 ft count-up ~1.2s)
- *   0.45-0.65 Chapter 02: The sea (slow video scale 1.00 -> 1.06 inside arch)
- *   0.65-0.85 Chapter 03: Your stay (26 / 2026 / 5 stats + Book a stay button)
- *   0.85-1.00 Finale: everything fades out except single "26", zoomed in place into solid "6" -> Amenities
+ * Sweeping luminous coastal wave silhouettes inside viewBox 0..1440 x 0..1500
+ * paired with `h-[150%]` containers driven strictly by `%` translate3d (zero `vh` drift on iOS Safari):
+ *   wt = 0 -> y = +68% (top edge at +102%, cleanly below viewport)
+ *   wt = 1 -> y = -28% (solid crest at -32%..-15.5% above top, bottom edge at +108% below bottom)
+ */
+const WAVE_HALO_D =
+  "M-80,65 C240,210 620,248 960,180 C1210,130 1380,65 1520,18 L1520,1500 L-80,1500 Z";
+const WAVE_MID_D =
+  "M-80,108 C270,242 645,274 985,208 C1225,160 1380,98 1520,52 L1520,1500 L-80,1500 Z";
+const WAVE_SOLID_D =
+  "M-80,148 C295,275 675,298 1010,235 C1240,188 1390,128 1520,82 L1520,1500 L-80,1500 Z";
+const WAVE_CREST_STROKE_D =
+  "M-80,108 C270,242 645,274 985,208 C1225,160 1380,98 1520,52";
+
+/**
+ * ABOUT — Native CSS sticky stage (`h-[300svh]` desktop / `h-[260svh]` mobile, `-mt-[100svh]`).
+ * No GSAP `pin: true` — matches MockHeroSection, RoomsSection & ReviewsInstagramSection so
+ * iOS Safari and Android Chrome never drop frames, offset waves, or desync pin spacers.
  */
 export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
-  const sectionRef = useRef<HTMLElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const contentStageRef = useRef<HTMLDivElement>(null);
+  const leftColRef = useRef<HTMLDivElement>(null);
+  const mobBottomRef = useRef<HTMLDivElement>(null);
+  const rightColRef = useRef<HTMLDivElement>(null);
+  const videoTiltRef = useRef<HTMLDivElement>(null);
+  const videoSheenRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
-  // Arch & media refs
-  const archMoverRef = useRef<HTMLDivElement>(null);
-  const archLabelRef = useRef<HTMLParagraphElement>(null);
-  const archPhotoRef = useRef<HTMLImageElement>(null);
-  const archVideoWrapRef = useRef<HTMLDivElement>(null);
-  const archVideoScaleRef = useRef<HTMLDivElement>(null);
-  const archVideoRef = useRef<HTMLVideoElement>(null);
+  // Luminous vermilion wave transition refs
+  const waveStageRef = useRef<HTMLDivElement>(null);
+  const waveBlurRef = useRef<HTMLDivElement>(null);
+  const waveHaloRef = useRef<HTMLDivElement>(null);
+  const waveMidRef = useRef<HTMLDivElement>(null);
+  const waveSolidRef = useRef<HTMLDivElement>(null);
 
-  // Intro text refs
-  const introWrapRef = useRef<HTMLDivElement>(null);
-  const introTopLabelRef = useRef<HTMLParagraphElement>(null);
-  const introHeadlineRef = useRef<HTMLHeadingElement>(null);
-  const introBottomLabelRef = useRef<HTMLParagraphElement>(null);
-
-  // Chapter refs
-  const ch1WrapRef = useRef<HTMLElement>(null);
-  const ch1EyebrowRef = useRef<HTMLSpanElement>(null);
-  const ch1TitleRef = useRef<HTMLHeadingElement>(null);
-  const ch1BodyRef = useRef<HTMLParagraphElement>(null);
-  const ch1StatRef = useRef<HTMLDivElement>(null);
-
-  const ch2WrapRef = useRef<HTMLElement>(null);
-  const ch2EyebrowRef = useRef<HTMLSpanElement>(null);
-  const ch2TitleRef = useRef<HTMLHeadingElement>(null);
-  const ch2BodyRef = useRef<HTMLParagraphElement>(null);
-  const ch2StatRef = useRef<HTMLDivElement>(null);
-
-  const ch3WrapRef = useRef<HTMLElement>(null);
-  const ch3EyebrowRef = useRef<HTMLSpanElement>(null);
-  const ch3TitleRef = useRef<HTMLHeadingElement>(null);
-  const ch3BodyRef = useRef<HTMLParagraphElement>(null);
-  const ch3StatsRef = useRef<HTMLDivElement>(null);
-  const ch3BtnRef = useRef<HTMLDivElement>(null);
-
-  // Progress rail refs
-  const railRef = useRef<HTMLDivElement>(null);
-  const railFillRef = useRef<HTMLSpanElement>(null);
-  const railNumRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const railBarRefs = useRef<(HTMLSpanElement | null)[]>([]);
-
-  // Finale single "26" zoom stage refs
-  const zoomStageRef = useRef<HTMLDivElement>(null);
-  const big26SvgRef = useRef<SVGSVGElement>(null);
-
-  // Media readiness flags
   const inViewRef = useRef(false);
-  const videoPlayingRef = useRef(false);
+  const scrollPausedRef = useRef(false);
+  const userPausedRef = useRef(false);
+  const entrancePlayedRef = useRef(false);
+  const entranceTlRef = useRef<gsap.core.Timeline | null>(null);
+
+  const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [activeBand, setActiveBand] = useState<BandId | null>(null);
+  const [copied, setCopied] = useState(false);
+
   const { prefersReducedMotion } = useSmoothScroll();
 
-  // Pre-decode hotel photo & video poster before starting animations
   useEffect(() => {
-    const decodeImg = (src: string) => {
-      const img = new Image();
-      img.src = src;
-      if (typeof img.decode === "function") {
-        img.decode().catch(() => {});
-      }
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => {
+      setIsDesktop(mq.matches);
+      requestAnimationFrame(() => ScrollTrigger.refresh());
     };
-    decodeImg(ARCH_PHOTO_SRC);
-    decodeImg(ARCH_VIDEO_POSTER);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
   }, []);
+
+  useEffect(() => {
+    const img = new window.Image();
+    img.src = ARCH_VIDEO_POSTER;
+    if (typeof img.decode === "function") img.decode().catch(() => {});
+  }, []);
+
+  // Seamless loop trim before the source video's baked-in 6.0s double-Gopuram crossfade
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+
+    const onPlay = () => setIsPlaying(true);
+    const onPause = () => setIsPlaying(false);
+    vid.addEventListener("play", onPlay);
+    vid.addEventListener("pause", onPause);
+
+    let rafId = 0;
+    const guardLoop = () => {
+      if (vid.currentTime >= CLEAN_LOOP_END) {
+        vid.currentTime = 0;
+      }
+      rafId = requestAnimationFrame(guardLoop);
+    };
+    rafId = requestAnimationFrame(guardLoop);
+
+    if (inViewRef.current && !scrollPausedRef.current && !userPausedRef.current && !prefersReducedMotion) {
+      vid.play().catch(() => {});
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      vid.removeEventListener("play", onPlay);
+      vid.removeEventListener("pause", onPause);
+    };
+  }, [isDesktop, prefersReducedMotion]);
+
+  // Subtle pointer-reactive 3D tilt + specular sheen on the vertical 9:16 video (desktop fine pointer)
+  useEffect(() => {
+    if (prefersReducedMotion || !isDesktop) return;
+    const tiltEl = videoTiltRef.current;
+    const sheenEl = videoSheenRef.current;
+    if (!tiltEl || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+
+    const rxTo = gsap.quickTo(tiltEl, "rotationX", { duration: 0.45, ease: "power3.out" });
+    const ryTo = gsap.quickTo(tiltEl, "rotationY", { duration: 0.45, ease: "power3.out" });
+    const sxTo = sheenEl ? gsap.quickTo(sheenEl, "opacity", { duration: 0.3, ease: "power2.out" }) : null;
+
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const r = tiltEl.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const px = (e.clientX - r.left) / r.width;
+      const py = (e.clientY - r.top) / r.height;
+      ryTo((px - 0.5) * 6);
+      rxTo((0.5 - py) * 5);
+      if (sheenEl) {
+        sheenEl.style.background = `radial-gradient(280px circle at ${(px * 100).toFixed(1)}% ${(py * 100).toFixed(1)}%, rgba(255,255,255,0.22), transparent 72%)`;
+      }
+      sxTo?.(1);
+    };
+    const onLeave = () => {
+      rxTo(0);
+      ryTo(0);
+      sxTo?.(0);
+    };
+
+    tiltEl.addEventListener("pointermove", onMove);
+    tiltEl.addEventListener("pointerleave", onLeave);
+    return () => {
+      tiltEl.removeEventListener("pointermove", onMove);
+      tiltEl.removeEventListener("pointerleave", onLeave);
+    };
+  }, [isDesktop, prefersReducedMotion]);
+
+  const togglePlay = () => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (vid.paused) {
+      userPausedRef.current = false;
+      vid.play().catch(() => {});
+    } else {
+      userPausedRef.current = true;
+      vid.pause();
+    }
+  };
+
+  const handleCopyAddress = async () => {
+    const text = SITE_CONFIG.contact.fullAddress;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+      } catch {
+        // Ignore fallback failure
+      }
+      document.body.removeChild(ta);
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
 
   useGSAP(
     () => {
-      const section = sectionRef.current;
-      if (!section || prefersReducedMotion) return;
+      const track = trackRef.current;
+      const stage = stageRef.current;
+      if (!track || !stage || prefersReducedMotion || isDesktop === null) return;
 
-      const archMover = archMoverRef.current;
-      const archLabel = archLabelRef.current;
-      const archPhoto = archPhotoRef.current;
-      const archVideoWrap = archVideoWrapRef.current;
-      const archVideoScale = archVideoScaleRef.current;
-      const archVideo = archVideoRef.current;
+      const contentStage = contentStageRef.current;
+      const leftCol = leftColRef.current;
+      const mobBottom = mobBottomRef.current;
+      const rightCol = rightColRef.current;
+      const waveStage = waveStageRef.current;
+      const waveBlur = waveBlurRef.current;
+      const waveHalo = waveHaloRef.current;
+      const waveMid = waveMidRef.current;
+      const waveSolid = waveSolidRef.current;
 
-      const introWrap = introWrapRef.current;
-      const introTopLabel = introTopLabelRef.current;
-      const introHeadline = introHeadlineRef.current;
-      const introBottomLabel = introBottomLabelRef.current;
-
-      const ch1Wrap = ch1WrapRef.current;
-      const ch1Eyebrow = ch1EyebrowRef.current;
-      const ch1Title = ch1TitleRef.current;
-      const ch1Body = ch1BodyRef.current;
-      const ch1Stat = ch1StatRef.current;
-
-      const ch2Wrap = ch2WrapRef.current;
-      const ch2Eyebrow = ch2EyebrowRef.current;
-      const ch2Title = ch2TitleRef.current;
-      const ch2Body = ch2BodyRef.current;
-      const ch2Stat = ch2StatRef.current;
-
-      const ch3Wrap = ch3WrapRef.current;
-      const ch3Eyebrow = ch3EyebrowRef.current;
-      const ch3Title = ch3TitleRef.current;
-      const ch3Body = ch3BodyRef.current;
-      const ch3Stats = ch3StatsRef.current;
-      const ch3Btn = ch3BtnRef.current;
-
-      const rail = railRef.current;
-      const railFill = railFillRef.current;
-
-      const zoomStage = zoomStageRef.current;
-      const big26Svg = big26SvgRef.current;
-      const smallNumEl = section.querySelector<HTMLElement>("[data-portal-numeral]");
-
-      if (
-        !archMover ||
-        !archLabel ||
-        !archPhoto ||
-        !archVideoWrap ||
-        !archVideoScale ||
-        !archVideo ||
-        !introWrap ||
-        !introTopLabel ||
-        !introHeadline ||
-        !introBottomLabel ||
-        !ch1Wrap ||
-        !ch1Eyebrow ||
-        !ch1Title ||
-        !ch1Body ||
-        !ch1Stat ||
-        !ch2Wrap ||
-        !ch2Eyebrow ||
-        !ch2Title ||
-        !ch2Body ||
-        !ch2Stat ||
-        !ch3Wrap ||
-        !ch3Eyebrow ||
-        !ch3Title ||
-        !ch3Body ||
-        !ch3Stats ||
-        !ch3Btn ||
-        !rail ||
-        !railFill ||
-        !zoomStage ||
-        !big26Svg ||
-        !smallNumEl
-      ) {
+      if (!contentStage || !leftCol || !rightCol || !waveStage || !waveBlur || !waveHalo || !waveMid || !waveSolid) {
         return;
       }
 
       const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
       const sujayEase = gsap.parseEase("sujay");
+      const waveEase = gsap.parseEase("power2.inOut");
+
+      const leftTargets = [leftCol, mobBottom].filter(Boolean) as HTMLElement[];
 
       const syncOrangeTheme = (isOrange: boolean) => {
-        if (isOrange) {
-          document.body.dataset.aboutOrange = "true";
-        } else {
-          delete document.body.dataset.aboutOrange;
-        }
+        if (isOrange) document.body.dataset.aboutOrange = "true";
+        else delete document.body.dataset.aboutOrange;
+
         if (
           document.body.dataset.aboutOrange === "true" ||
           document.body.dataset.amenitiesOrange === "true"
@@ -271,769 +264,455 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
         }
       };
 
-      const dispatchZoomState = (complete: boolean) => {
-        window.dispatchEvent(
-          new CustomEvent("sujay:about-zoom-state", { detail: { complete } })
-        );
+      const dispatchAmenitiesState = (complete: boolean) => {
+        window.dispatchEvent(new CustomEvent("sujay:about-zoom-state", { detail: { complete } }));
       };
 
-      const syncVideoPlayback = (p: number) => {
-        const shouldPlay = inViewRef.current && p >= 0.105 && p < 0.90;
-        if (shouldPlay && !videoPlayingRef.current) {
-          videoPlayingRef.current = true;
-          archVideo.play().catch(() => {
-            videoPlayingRef.current = false;
-          });
-        } else if (!shouldPlay && videoPlayingRef.current) {
-          videoPlayingRef.current = false;
-          archVideo.pause();
+      const syncPlayback = (p: number) => {
+        const videoEl = videoRef.current;
+        const allowPlay = inViewRef.current && p < 0.92;
+        scrollPausedRef.current = !allowPlay;
+        if (!videoEl) return;
+        if (allowPlay && !userPausedRef.current) {
+          if (videoEl.paused) videoEl.play().catch(() => {});
+        } else if (!allowPlay && !videoEl.paused) {
+          videoEl.pause();
         }
       };
 
-      // Count-up controllers (123 ft ~1.2s, Ch03 stats ~1.0-1.2s) with clean reverse reset
-      const rollState = {
-        ch1: false,
-        ch3: false,
+      // Pure HORIZONTAL dual-side staging (0px vertical slide-up!)
+      const slideDist = isDesktop ? 104 : 46;
+      const seedWingsOut = () => {
+        entranceTlRef.current?.kill();
+        entrancePlayedRef.current = false;
+        gsap.set(leftTargets, { x: -slideDist, opacity: 0 });
+        gsap.set(rightCol, { x: slideDist, opacity: 0, scale: 0.96 });
+        const staggerEls = stage.querySelectorAll<HTMLElement>("[data-side-item]");
+        gsap.set(staggerEls, { x: isDesktop ? -34 : -18, opacity: 0 });
       };
-      const rollTweens: { ch1: gsap.core.Tween[]; ch3: gsap.core.Tween[] } = {
-        ch1: [],
-        ch3: [],
+
+      const playDualSideEntrance = (immediate = false) => {
+        if (entrancePlayedRef.current) return;
+        entrancePlayedRef.current = true;
+        entranceTlRef.current?.kill();
+
+        const staggerEls = stage.querySelectorAll<HTMLElement>("[data-side-item]");
+        if (immediate) {
+          gsap.set([...leftTargets, rightCol], { x: 0, opacity: 1, scale: 1 });
+          gsap.set(staggerEls, { x: 0, opacity: 1 });
+          return;
+        }
+
+        const tl = gsap.timeline({ defaults: { ease: "sujay", overwrite: "auto" } });
+        tl.to(leftTargets, { x: 0, opacity: 1, duration: 0.92 }, 0);
+        tl.to(rightCol, { x: 0, opacity: 1, scale: 1, duration: 1.0 }, 0.04);
+        tl.to(staggerEls, { x: 0, opacity: 1, duration: 0.78, stagger: 0.075 }, 0.06);
+        entranceTlRef.current = tl;
       };
-      const clearGroupTweens = (group: "ch1" | "ch3") => {
-        while (rollTweens[group].length) {
-          rollTweens[group].pop()?.kill();
+
+      // If page loaded already scrolled at/past About, reveal immediately; otherwise arm left/right slide
+      const initRect = track.getBoundingClientRect();
+      if (initRect.top <= 4) {
+        playDualSideEntrance(true);
+      } else {
+        seedWingsOut();
+      }
+
+      const onHeroComplete = (e: Event) => {
+        const done = Boolean((e as CustomEvent<{ complete?: boolean }>).detail?.complete);
+        if (done) {
+          inViewRef.current = true;
+          playDualSideEntrance(false);
+          syncPlayback(0);
+        } else {
+          seedWingsOut();
         }
       };
-      const clearAllRollTweens = () => {
-        clearGroupTweens("ch1");
-        clearGroupTweens("ch3");
-      };
-      const setRollElsImmediate = (container: HTMLElement, toZero: boolean) => {
-        container.querySelectorAll<HTMLElement>("[data-roll-target]").forEach((el) => {
-          el.textContent = toZero ? "0" : el.getAttribute("data-roll-target") || "0";
-        });
-      };
-      const triggerCountUp = (
-        group: "ch1" | "ch3",
-        container: HTMLElement,
-        durationSec: number
-      ) => {
-        clearGroupTweens(group);
-        const els = container.querySelectorAll<HTMLElement>("[data-roll-target]");
-        els.forEach((el, idx) => {
-          const target = Number(el.getAttribute("data-roll-target") || "0");
-          const proxy = { val: 0 };
-          el.textContent = "0";
-          const tw = gsap.to(proxy, {
-            val: target,
-            duration: target > 1000 ? Math.max(durationSec, 1.2) : durationSec,
-            delay: idx * 0.06,
-            ease: "sujay",
-            onUpdate: () => {
-              el.textContent = String(Math.round(proxy.val));
-            },
-            onComplete: () => {
-              el.textContent = String(target);
-            },
-          });
-          rollTweens[group].push(tw);
-        });
-      };
+      window.addEventListener("sujay:hero-s-complete", onHeroComplete);
 
-      // Will-change management — enable only while section is active
-      const willChangeEls: HTMLElement[] = [
-        archMover,
-        archLabel,
-        archPhoto,
-        archVideoWrap,
-        archVideoScale,
-        introTopLabel,
-        introBottomLabel,
-        ch1Eyebrow,
-        ch1Stat,
-        ch2Eyebrow,
-        ch2Stat,
-        ch3Eyebrow,
-        ch3Stats,
-        ch3Btn,
-        rail,
-        railFill,
-      ];
-      const setWillChange = (active: boolean) => {
-        const val = active ? "transform, opacity" : "auto";
-        willChangeEls.forEach((el) => {
-          el.style.willChange = val;
-        });
-      };
+      const io = new IntersectionObserver(
+        (entries) => {
+          const vis = Boolean(entries[0]?.isIntersecting);
+          inViewRef.current = vis;
+          if (!vis && videoRef.current && !videoRef.current.paused) {
+            videoRef.current.pause();
+          } else if (vis && !scrollPausedRef.current && !userPausedRef.current && videoRef.current?.paused) {
+            videoRef.current.play().catch(() => {});
+          }
+        },
+        { threshold: 0.08 }
+      );
+      io.observe(stage);
 
-      // Track active rail styling imperatively (zero React churn)
-      let lastRailActive = -1;
-      const updateRailActive = (idx: number) => {
-        if (idx === lastRailActive) return;
-        lastRailActive = idx;
-        for (let i = 0; i < 3; i++) {
-          const numEl = railNumRefs.current[i];
-          const barEl = railBarRefs.current[i];
-          const isActive = i === idx;
-          if (numEl) {
-            numEl.style.color = isActive ? "#E3593C" : "rgba(20, 17, 15, 0.36)";
-            numEl.style.fontWeight = isActive ? "600" : "500";
-          }
-          if (barEl) {
-            barEl.style.backgroundColor = isActive
-              ? "#E3593C"
-              : "rgba(20, 17, 15, 0.2)";
-            barEl.style.transform = isActive ? "scaleX(1.65)" : "scaleX(1)";
-          }
+      let lastComplete: boolean | null = null;
+
+      // Pure GPU-composited frame renderer using container `%` (100% immune to mobile `vh` shifts!)
+      const applyMaster = (p: number) => {
+        syncPlayback(p);
+
+        // Safety fallback for fast scroll / scrollbar jump / mobile momentum scroll
+        if (p > 0.015 && !entrancePlayedRef.current) {
+          playDualSideEntrance(p > 0.22);
+        }
+
+        const wRaw = clamp01((p - P.waveStart) / (P.waveEnd - P.waveStart));
+        const wt = waveEase(wRaw);
+
+        // ZERO vertical drift during reading hold — gentle recession only once the wave arrives!
+        const underWaveT = sujayEase(clamp01((wRaw - 0.16) / 0.72));
+        contentStage.style.transform =
+          underWaveT > 0.001
+            ? `translate3d(0, ${(-underWaveT * 30).toFixed(1)}px, 0) scale(${(1 - underWaveT * 0.028).toFixed(4)})`
+            : "translate3d(0, 0, 0)";
+        contentStage.style.pointerEvents = wRaw < 0.25 ? "auto" : "none";
+
+        const showWave = wRaw > 0.001;
+        waveStage.style.visibility = showWave ? "visible" : "hidden";
+
+        if (showWave) {
+          // Pure % relative to h-[150%] container: +68% = below screen (+102%), -28% = full solid cover!
+          const blurY = 68 - wt * 96;
+          waveBlur.style.transform = `translate3d(0, ${blurY.toFixed(2)}%, 0)`;
+          waveBlur.style.opacity = clamp01(wRaw * 3.2).toFixed(3);
+
+          const haloY = 68 - Math.pow(wt, 0.92) * 98;
+          const haloX = -4 + wt * 4;
+          waveHalo.style.transform = `translate3d(${haloX.toFixed(2)}%, ${haloY.toFixed(2)}%, 0)`;
+
+          const midY = 70 - wt * 99;
+          const midX = 3.5 - wt * 3.5;
+          waveMid.style.transform = `translate3d(${midX.toFixed(2)}%, ${midY.toFixed(2)}%, 0)`;
+
+          const solidY = 72 - Math.pow(wt, 1.03) * 100;
+          const solidX = -2 + wt * 2;
+          waveSolid.style.transform = `translate3d(${solidX.toFixed(2)}%, ${solidY.toFixed(2)}%, 0)`;
+        } else {
+          waveBlur.style.transform = "translate3d(0, 72%, 0)";
+          waveHalo.style.transform = "translate3d(-4%, 72%, 0)";
+          waveMid.style.transform = "translate3d(3.5%, 74%, 0)";
+          waveSolid.style.transform = "translate3d(-2%, 76%, 0)";
+        }
+
+        syncOrangeTheme(wRaw > 0.62);
+
+        const isComplete = p >= 0.994;
+        if (lastComplete !== isComplete) {
+          lastComplete = isComplete;
+          dispatchAmenitiesState(isComplete);
         }
       };
 
-      // MatchMedia for desktop (>= 768px) and mobile (<= 767px)
-      const mm = gsap.matchMedia();
-
-      const setupStage = (isDesktop: boolean) => {
-        let splits: SplitText[] = [];
-        let introLines: HTMLElement[] = [];
-        let ch1TitleLines: HTMLElement[] = [];
-        let ch1BodyLines: HTMLElement[] = [];
-        let ch2TitleLines: HTMLElement[] = [];
-        let ch2BodyLines: HTMLElement[] = [];
-        let ch3TitleLines: HTMLElement[] = [];
-        let ch3BodyLines: HTMLElement[] = [];
-
-        const revertSplits = () => {
-          splits.forEach((s) => s.revert());
-          splits = [];
-          introLines = [];
-          ch1TitleLines = [];
-          ch1BodyLines = [];
-          ch2TitleLines = [];
-          ch2BodyLines = [];
-          ch3TitleLines = [];
-          ch3BodyLines = [];
-        };
-
-        const splitEl = (el: HTMLElement): HTMLElement[] => {
-          const sp = new SplitText(el, {
-            type: "lines",
-            mask: "lines",
-            linesClass: "about-split-line",
-          });
-          splits.push(sp);
-          return sp.lines as HTMLElement[];
-        };
-
-        const buildSplits = () => {
-          revertSplits();
-          introLines = splitEl(introHeadline);
-          ch1TitleLines = splitEl(ch1Title);
-          ch1BodyLines = splitEl(ch1Body);
-          ch2TitleLines = splitEl(ch2Title);
-          ch2BodyLines = splitEl(ch2Body);
-          ch3TitleLines = splitEl(ch3Title);
-          ch3BodyLines = splitEl(ch3Body);
-        };
-
-        // Arch geometry (pure transform from Intro position to Open position)
-        let archGeom = {
-          introX: 0,
-          introY: 0,
-          introScale: 0.78,
-          openX: 0,
-          openY: 0,
-          openScale: 1,
-        };
-
-        const measureArch = () => {
-          const vw = window.innerWidth;
-          const vh = section.clientHeight || window.innerHeight;
-          const archW = archMover.offsetWidth || (isDesktop ? 500 : 280);
-          const archH = archMover.offsetHeight || (isDesktop ? 640 : 440);
-
-          if (isDesktop) {
-            // Open: center-left column with clearance below navbar + label
-            const openLeft = Math.max(36, Math.min(88, vw * 0.055));
-            const labelReserve = 108;
-            const bottomMargin = 32;
-            const openCenterY =
-              labelReserve + (vh - labelReserve - bottomMargin) / 2;
-            const openCenterX = openLeft + archW / 2;
-
-            // Intro: sits calmly on the right half
-            const introScale = Math.min(0.84, Math.max(0.68, (vw * 0.34) / archW));
-            const introCenterX = vw * 0.73;
-            const introCenterY = Math.max(
-              88 + (archH * introScale) / 2,
-              vh * 0.525
-            );
-
-            archGeom = {
-              introX: introCenterX - archW / 2,
-              introY: introCenterY - archH / 2,
-              introScale,
-              openX: openCenterX - archW / 2,
-              openY: openCenterY - archH / 2,
-              openScale: 1,
-            };
-          } else {
-            // Mobile: arch sits on top (~58-62svh open), text underneath (~30svh)
-            const navClear = 70;
-            const labelClear = 22;
-            const topOpen = navClear + labelClear;
-            const openScale = 1;
-            const openX = (vw - archW) / 2;
-            const openY = topOpen;
-
-            // Intro on mobile: slightly smaller arch higher up so Intro manifesto fits cleanly below
-            const introScale = 0.78;
-            const introTop = navClear + 6;
-            const introCenterY = introTop + (archH * introScale) / 2;
-            const introX = (vw - archW) / 2;
-            const introY = introCenterY - archH / 2;
-
-            archGeom = {
-              introX,
-              introY,
-              introScale,
-              openX,
-              openY,
-              openScale,
-            };
+      const st = ScrollTrigger.create({
+        trigger: track,
+        start: "top top",
+        end: "bottom bottom",
+        scrub: 0.55,
+        invalidateOnRefresh: true,
+        onToggle: (self) => {
+          if (self.isActive) {
+            inViewRef.current = true;
+            playDualSideEntrance(false);
           }
+          syncPlayback(self.progress);
+        },
+        onRefresh: (self) => applyMaster(self.progress),
+        onEnterBack: () => {
+          lastComplete = false;
+          dispatchAmenitiesState(false);
+        },
+        onUpdate: (self) => applyMaster(self.progress),
+        onLeave: () => {
+          applyMaster(1);
+          lastComplete = true;
+          dispatchAmenitiesState(true);
+          videoRef.current?.pause();
+        },
+        onLeaveBack: () => {
+          applyMaster(0);
+          syncOrangeTheme(false);
+        },
+      });
 
-          // Position "A WINDOW TO MURDESHWAR" centered directly above open arch
-          const archLabelTop = Math.max(isDesktop ? 82 : 70, archGeom.openY - (isDesktop ? 28 : 20));
-          archLabel.style.left = `${archGeom.openX.toFixed(1)}px`;
-          archLabel.style.top = `${archLabelTop.toFixed(1)}px`;
-          archLabel.style.width = `${archW}px`;
-        };
-
-        // Finale "26" zoom — pure vector Bézier paths (zero font-hinting drift, zero bitmap blur!)
-        let vb = {
-          fx: 0.5,
-          fy: 0.5,
-          aspect: 16 / 9,
-          w0: 1440,
-          w1: 20,
-        };
-        let lastComplete: boolean | null = null;
-        let lastZoomActive = false;
-
-        const measureStartOffset = () => {
-          const stageR = zoomStage.getBoundingClientRect();
-          const numR = smallNumEl.getBoundingClientRect();
-          const stageW = Math.max(1, stageR.width);
-          const stageH = Math.max(1, stageR.height);
-          const smallFontSize = Math.max(12, parseFloat(getComputedStyle(smallNumEl).fontSize) || 64);
-
-          const uPerPx0 = GLYPH_UPM / smallFontSize;
-          const smallCX = numR.left - stageR.left + numR.width / 2;
-          const smallCY = numR.top - stageR.top + numR.height / 2;
-
-          // Lock the verified solid-orange pole of "6" dead at its exact live pixel coordinate
-          const originScreenX = smallCX + (POLE_6_X - GLYPH_26_CENTER_X) / uPerPx0;
-          const originScreenY = smallCY + (POLE_6_Y - GLYPH_26_CENTER_Y) / uPerPx0;
-
-          const fx = originScreenX / stageW;
-          const fy = originScreenY / stageH;
-          const aspect = stageW / stageH;
-          const w0 = stageW * uPerPx0;
-
-          // End viewBox places all 4 viewport corners strictly inside the solid orange circle (r = 29.83)
-          const farCornerFactor = Math.hypot(
-            Math.max(fx, 1 - fx) * aspect,
-            Math.max(fy, 1 - fy)
-          );
-          const h1 = POLE_6_SAFE_R / Math.max(0.01, farCornerFactor);
-          const w1 = h1 * aspect;
-
-          vb = { fx, fy, aspect, w0, w1 };
-        };
-
-        const setSvgViewBoxAt = (t: number) => {
-          const curW = vb.w0 * Math.pow(vb.w1 / vb.w0, t);
-          const curH = curW / vb.aspect;
-          const curX = POLE_6_X - vb.fx * curW;
-          const curY = POLE_6_Y - vb.fy * curH;
-          big26Svg.setAttribute(
-            "viewBox",
-            `${curX.toFixed(3)} ${curY.toFixed(3)} ${curW.toFixed(3)} ${curH.toFixed(3)}`
-          );
-        };
-
-        const recomputePortal = () => {
-          measureStartOffset();
-        };
-
-        // Helper: apply line-mask enter/hold/exit strictly from local progress values
-        const applyMaskedLines = (
-          lines: HTMLElement[],
-          enterP: number,
-          exitP: number,
-          staggerStep: number
-        ) => {
-          const n = lines.length;
-          for (let i = 0; i < n; i++) {
-            const inOffset = i * staggerStep;
-            const outOffset = i * staggerStep * 0.7;
-            const tIn = sujayEase(clamp01((enterP - inOffset) / Math.max(0.01, 1 - (n - 1) * staggerStep)));
-            const tOut = sujayEase(clamp01((exitP - outOffset) / Math.max(0.01, 1 - (n - 1) * staggerStep * 0.7)));
-            const yPct = (1 - tIn) * 106 - tOut * 108;
-            lines[i].style.transform = `translate3d(0, ${yPct.toFixed(2)}%, 0)`;
-          }
-        };
-
-        const applyHairlines = (container: HTMLElement, t: number) => {
-          const et = sujayEase(clamp01(t));
-          container.querySelectorAll<HTMLElement>("[data-stat-line]").forEach((line) => {
-            line.style.transform = `scaleX(${et.toFixed(3)})`;
-          });
-        };
-
-        // Pure deterministic frame renderer driven by ONE master progress p (0..1)
-        const applyMaster = (p: number) => {
-          syncVideoPlayback(p);
-
-          // === 1. INTRO (0.00 -> 0.10, exit 0.10 -> 0.17) ===
-          const introVisible = p < 0.18;
-          introWrap.style.visibility = introVisible ? "visible" : "hidden";
-          if (introVisible) {
-            const topIn = sujayEase(clamp01(p / 0.032));
-            const topOut = sujayEase(clamp01((p - 0.10) / 0.048));
-            introTopLabel.style.opacity = (topIn * (1 - topOut)).toFixed(3);
-            introTopLabel.style.transform = `translate3d(0, ${((1 - topIn) * 14 - topOut * 16).toFixed(1)}px, 0)`;
-
-            const headInP = clamp01((p - 0.004) / 0.042);
-            const headOutP = clamp01((p - 0.102) / 0.062);
-            applyMaskedLines(introLines, headInP, headOutP, 0.08);
-
-            const botIn = sujayEase(clamp01((p - 0.016) / 0.034));
-            const botOut = sujayEase(clamp01((p - 0.10) / 0.048));
-            introBottomLabel.style.opacity = (botIn * (1 - botOut)).toFixed(3);
-            introBottomLabel.style.transform = `translate3d(0, ${((1 - botIn) * 12 - botOut * 14).toFixed(1)}px, 0)`;
-          }
-
-          // === 2. ARCH MOTION & MEDIA CROSSFADE (0.10 -> 0.25) ===
-          const archMoveT = sujayEase(clamp01((p - 0.11) / 0.13));
-          const ax = archGeom.introX + (archGeom.openX - archGeom.introX) * archMoveT;
-          const ay = archGeom.introY + (archGeom.openY - archGeom.introY) * archMoveT;
-          const as = archGeom.introScale + (archGeom.openScale - archGeom.introScale) * archMoveT;
-
-          // Fade arch, label & rail cleanly during Finale (0.85 -> 0.905)
-          const finaleFadeOut = sujayEase(clamp01((p - 0.85) / 0.055));
-          const stageRestAlpha = 1 - finaleFadeOut;
-
-          archMover.style.transform = `translate3d(${ax.toFixed(1)}px, ${ay.toFixed(1)}px, 0) scale(${as.toFixed(4)})`;
-          archMover.style.opacity = stageRestAlpha.toFixed(3);
-          archMover.style.visibility = finaleFadeOut >= 0.999 ? "hidden" : "visible";
-
-          const crossT = sujayEase(clamp01((p - 0.135) / 0.085));
-          archPhoto.style.opacity = (1 - crossT).toFixed(3);
-          archVideoWrap.style.opacity = crossT.toFixed(3);
-
-          // Slow video scale 1.00 -> 1.06 while Chapter 02 is active (0.45 -> 0.65)
-          const seaZoomT = sujayEase(clamp01((p - 0.45) / 0.20));
-          const vidScale = 1 + 0.06 * seaZoomT;
-          archVideoScale.style.transform = `scale(${vidScale.toFixed(4)})`;
-
-          // Label "A WINDOW TO MURDESHWAR" fades in above arch (0.18 -> 0.245)
-          const labelIn = sujayEase(clamp01((p - 0.18) / 0.065));
-          archLabel.style.opacity = (labelIn * stageRestAlpha).toFixed(3);
-          archLabel.style.transform = `translate3d(0, ${((1 - labelIn) * 12).toFixed(1)}px, 0)`;
-          archLabel.style.visibility = finaleFadeOut >= 0.999 || labelIn <= 0.001 ? "hidden" : "visible";
-
-          // === 3. PROGRESS RAIL (0.21 -> 0.85) ===
-          const railIn = sujayEase(clamp01((p - 0.21) / 0.045));
-          rail.style.opacity = (railIn * stageRestAlpha).toFixed(3);
-          rail.style.visibility = railIn <= 0.001 || finaleFadeOut >= 0.999 ? "hidden" : "visible";
-          const chapterSpanP = clamp01((p - 0.25) / 0.60);
-          railFill.style.transform = `scaleY(${chapterSpanP.toFixed(4)})`;
-          if (p < 0.45) {
-            updateRailActive(0);
-          } else if (p < 0.65) {
-            updateRailActive(1);
-          } else {
-            updateRailActive(2);
-          }
-
-          // === 4. CHAPTER 01 — The temple (0.25 -> 0.45) ===
-          const ch1Vis = p >= 0.24 && p < 0.465;
-          ch1Wrap.style.visibility = ch1Vis ? "visible" : "hidden";
-          if (ch1Vis) {
-            const c1In = clamp01((p - 0.25) / 0.055);
-            const c1Out = clamp01((p - 0.41) / 0.045);
-            const c1InE = sujayEase(c1In);
-            const c1OutE = sujayEase(c1Out);
-
-            ch1Eyebrow.style.opacity = (c1InE * (1 - c1OutE)).toFixed(3);
-            ch1Eyebrow.style.transform = `translate3d(0, ${((1 - c1InE) * 12 - c1OutE * 14).toFixed(1)}px, 0)`;
-            applyMaskedLines(ch1TitleLines, clamp01((p - 0.255) / 0.048), c1Out, 0.12);
-            applyMaskedLines(ch1BodyLines, clamp01((p - 0.265) / 0.058), c1Out, 0.09);
-
-            const stIn = sujayEase(clamp01((p - 0.28) / 0.048));
-            ch1Stat.style.opacity = (stIn * (1 - c1OutE)).toFixed(3);
-            ch1Stat.style.transform = `translate3d(0, ${((1 - stIn) * 14 - c1OutE * 14).toFixed(1)}px, 0)`;
-            applyHairlines(ch1Stat, (p - 0.285) / 0.04);
-          }
-
-          // Trigger ~1.2s count-up on entering Ch 01, reset cleanly if scrolled back up
-          if (p >= 0.25 && !rollState.ch1) {
-            rollState.ch1 = true;
-            triggerCountUp("ch1", ch1Stat, 1.2);
-          } else if (p < 0.22 && rollState.ch1) {
-            rollState.ch1 = false;
-            clearGroupTweens("ch1");
-            setRollElsImmediate(ch1Stat, true);
-          }
-
-          // === 5. CHAPTER 02 — The sea (0.45 -> 0.65) ===
-          const ch2Vis = p >= 0.445 && p < 0.665;
-          ch2Wrap.style.visibility = ch2Vis ? "visible" : "hidden";
-          if (ch2Vis) {
-            const c2In = clamp01((p - 0.455) / 0.055);
-            const c2Out = clamp01((p - 0.61) / 0.045);
-            const c2InE = sujayEase(c2In);
-            const c2OutE = sujayEase(c2Out);
-
-            ch2Eyebrow.style.opacity = (c2InE * (1 - c2OutE)).toFixed(3);
-            ch2Eyebrow.style.transform = `translate3d(0, ${((1 - c2InE) * 12 - c2OutE * 14).toFixed(1)}px, 0)`;
-            applyMaskedLines(ch2TitleLines, clamp01((p - 0.46) / 0.048), c2Out, 0.12);
-            applyMaskedLines(ch2BodyLines, clamp01((p - 0.47) / 0.058), c2Out, 0.09);
-
-            const stIn = sujayEase(clamp01((p - 0.485) / 0.048));
-            ch2Stat.style.opacity = (stIn * (1 - c2OutE)).toFixed(3);
-            ch2Stat.style.transform = `translate3d(0, ${((1 - stIn) * 14 - c2OutE * 14).toFixed(1)}px, 0)`;
-            applyHairlines(ch2Stat, (p - 0.49) / 0.04);
-          }
-
-          // === 6. CHAPTER 03 — Your stay (0.65 -> 0.85) ===
-          const ch3Vis = p >= 0.645 && finaleFadeOut < 0.999;
-          ch3Wrap.style.visibility = ch3Vis ? "visible" : "hidden";
-          const btnActive = p >= 0.715 && p < 0.86;
-          ch3Wrap.style.pointerEvents = btnActive ? "auto" : "none";
-
-          if (ch3Vis) {
-            const c3In = clamp01((p - 0.655) / 0.055);
-            const c3InE = sujayEase(c3In);
-            const c3OutE = finaleFadeOut;
-
-            ch3Eyebrow.style.opacity = (c3InE * (1 - c3OutE)).toFixed(3);
-            ch3Eyebrow.style.transform = `translate3d(0, ${((1 - c3InE) * 12 - c3OutE * 14).toFixed(1)}px, 0)`;
-            applyMaskedLines(ch3TitleLines, clamp01((p - 0.66) / 0.048), c3OutE, 0.12);
-            applyMaskedLines(ch3BodyLines, clamp01((p - 0.67) / 0.058), c3OutE, 0.09);
-
-            const stIn = sujayEase(clamp01((p - 0.685) / 0.048));
-            // Keep ch3Stats wrapper opacity intact for the non-26 items fading independently during finale
-            ch3Stats.style.opacity = stIn.toFixed(3);
-            ch3Stats.style.transform = `translate3d(0, ${((1 - stIn) * 12).toFixed(1)}px, 0)`;
-            applyHairlines(ch3Stats, (p - 0.69) / 0.04);
-
-            // Fade out the other two stats (2026 & 5) + all labels/hairlines during Finale while keeping single "26"
-            ch3Stats.querySelectorAll<HTMLElement>("[data-stat-item]").forEach((item) => {
-              const isPortalItem = Boolean(item.querySelector("[data-portal-numeral]"));
-              if (isPortalItem) {
-                const lbl = item.querySelector<HTMLElement>("[data-portal-label]");
-                const line = item.querySelector<HTMLElement>("[data-stat-line]");
-                if (lbl) lbl.style.opacity = (1 - c3OutE).toFixed(3);
-                if (line) line.style.opacity = (1 - c3OutE).toFixed(3);
-              } else {
-                item.style.opacity = (1 - c3OutE).toFixed(3);
-              }
-            });
-
-            // "Book a stay" button fades in at end of Ch 03 entry (0.71 -> 0.745), fades out on Finale
-            const btnIn = sujayEase(clamp01((p - 0.71) / 0.035));
-            ch3Btn.style.opacity = (btnIn * (1 - c3OutE)).toFixed(3);
-            ch3Btn.style.transform = `translate3d(0, ${((1 - btnIn) * 12 - c3OutE * 10).toFixed(1)}px, 0)`;
-          }
-
-          if (p >= 0.65 && !rollState.ch3) {
-            rollState.ch3 = true;
-            triggerCountUp("ch3", ch3Stats, 1.0);
-          } else if (p < 0.62 && rollState.ch3) {
-            rollState.ch3 = false;
-            clearGroupTweens("ch3");
-            setRollElsImmediate(ch3Stats, true);
-          }
-
-          // === 7. FINALE — Single "26" zoom in place into thick solid "6" stroke (0.85 -> 1.00) ===
-          if (p <= 0.8505) {
-            lastZoomActive = false;
-            zoomStage.style.visibility = "hidden";
-            setSvgViewBoxAt(0);
-            smallNumEl.style.visibility = "";
-            smallNumEl.style.opacity = "";
-            syncOrangeTheme(false);
-            if (lastComplete !== false) {
-              lastComplete = false;
-              dispatchZoomState(false);
-            }
-            return;
-          }
-
-          // Ensure "26" displays final digits and anchor SVG directly over it on entry
-          if (!lastZoomActive) {
-            lastZoomActive = true;
-            const numSpan = smallNumEl.querySelector<HTMLElement>("[data-roll-key='rooms']");
-            if (numSpan && numSpan.textContent !== "26") {
-              clearGroupTweens("ch3");
-              setRollElsImmediate(ch3Stats, false);
-            }
-            measureStartOffset();
-          }
-
-          // Immediately hide original small "26" — strictly ONE "26" on screen at all times
-          smallNumEl.style.visibility = "hidden";
-          smallNumEl.style.opacity = "0";
-          zoomStage.style.visibility = "visible";
-
-          const zoomStart = 0.852;
-          const zoomEnd = 0.99;
-          const t = clamp01((p - zoomStart) / (zoomEnd - zoomStart));
-          setSvgViewBoxAt(t);
-          syncOrangeTheme(t > 0.80);
-
-          const isComplete = p >= 0.999;
-          if (lastComplete !== isComplete) {
-            lastComplete = isComplete;
-            dispatchZoomState(isComplete);
-          }
-        };
-
-        // Initialize count-up digits to 0 so they roll up cleanly when entering each chapter
-        let lastSplitW = window.innerWidth;
-        setRollElsImmediate(ch1Stat, true);
-        setRollElsImmediate(ch3Stats, true);
-        buildSplits();
-        measureArch();
-        recomputePortal();
-        applyMaster(0);
-
-        const st = ScrollTrigger.create({
-          trigger: section,
-          start: "top top",
-          end: isDesktop ? "+=500%" : "+=400%",
-          pin: true,
-          scrub: 0.8,
-          refreshPriority: 1,
-          invalidateOnRefresh: true,
-          onToggle: (self) => {
-            inViewRef.current = self.isActive;
-            setWillChange(self.isActive);
-            syncVideoPlayback(self.progress);
-          },
-          onRefresh: (self) => {
-            const nextW = window.innerWidth;
-            if (Math.abs(nextW - lastSplitW) > 1) {
-              lastSplitW = nextW;
-              buildSplits();
-            }
-            measureArch();
-            recomputePortal();
-            applyMaster(self.progress);
-          },
-          onEnterBack: () => {
-            lastComplete = false;
-            dispatchZoomState(false);
-          },
-          onUpdate: (self) => {
-            applyMaster(self.progress);
-          },
-          onLeave: () => {
-            applyMaster(1);
-            lastComplete = true;
-            dispatchZoomState(true);
-            videoPlayingRef.current = false;
-            archVideo.pause();
-            setWillChange(false);
-          },
-          onLeaveBack: () => {
-            applyMaster(0);
-            videoPlayingRef.current = false;
-            archVideo.pause();
-            setWillChange(false);
-          },
-        });
-
-        let alive = true;
-        document.fonts?.ready.then(() => {
-          if (!alive) return;
-          buildSplits();
-          measureArch();
-          recomputePortal();
-          applyMaster(st.progress);
-          ScrollTrigger.refresh();
-        });
-
-        return () => {
-          alive = false;
-          clearAllRollTweens();
-          st.kill();
-          revertSplits();
-          setWillChange(false);
-          videoPlayingRef.current = false;
-          archVideo.pause();
-          smallNumEl.style.visibility = "";
-          smallNumEl.style.opacity = "";
-          zoomStage.style.visibility = "hidden";
-          setRollElsImmediate(ch1Stat, false);
-          setRollElsImmediate(ch3Stats, false);
-          delete document.body.dataset.aboutOrange;
-          if (document.body.dataset.amenitiesOrange !== "true") {
-            delete document.body.dataset.theme;
-          }
-        };
-      };
-
-      mm.add("(min-width: 768px)", () => setupStage(true));
-      mm.add("(max-width: 767px)", () => setupStage(false));
+      applyMaster(st.progress);
 
       return () => {
-        mm.revert();
+        window.removeEventListener("sujay:hero-s-complete", onHeroComplete);
+        io.disconnect();
+        entranceTlRef.current?.kill();
+        st.kill();
+        delete document.body.dataset.aboutOrange;
+        if (document.body.dataset.amenitiesOrange !== "true") {
+          delete document.body.dataset.theme;
+        }
       };
     },
-    { scope: sectionRef, dependencies: [prefersReducedMotion] }
+    { scope: trackRef, dependencies: [prefersReducedMotion, isDesktop] }
   );
 
-  // ===== REDUCED MOTION: calm static reading-order layout, zero pin, paused poster video =====
+  const bandLinkClass = (band: BandId, accent = false) =>
+    `inline cursor-pointer border-b pb-[1px] font-serif text-[1.22em] leading-none font-normal italic transition-[color,border-color,background-color] duration-200 ${
+      activeBand === band
+        ? "border-[#E3593C] bg-[#E3593C]/10 text-[#E3593C]"
+        : accent
+          ? "border-[#E3593C]/45 text-[#E3593C] hover:border-[#E3593C] hover:bg-[#E3593C]/8"
+          : "border-[#14110F]/24 text-[#14110F] hover:border-[#E3593C] hover:text-[#E3593C]"
+    }`;
+
+  const renderVerticalVideo = (compact: boolean) => (
+    <div
+      className={
+        compact
+          ? "relative flex h-full min-h-0 items-center justify-center"
+          : "relative flex items-center"
+      }
+      style={{ perspective: "1100px" }}
+    >
+      <div
+        ref={videoTiltRef}
+        style={
+          compact
+            ? undefined
+            : { width: "min(30vw, 43svh, calc((100svh - 160px) * 0.5625), 396px)" }
+        }
+        className={`relative aspect-[9/16] overflow-hidden bg-[#14110F] shadow-[0_32px_80px_-28px_rgba(20,17,15,0.3)] ring-1 ring-[#14110F]/10 will-change-transform ${
+          compact
+            ? "h-full max-h-[304px] rounded-[0_36px_0_36px]"
+            : "rounded-[0_60px_0_60px]"
+        }`}
+      >
+        <video
+          ref={videoRef}
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          poster={ARCH_VIDEO_POSTER}
+          aria-label="Vertical aerial video showing Nayak's Sujay on Murudeshwar Temple Highway, the Raja Gopuram, the 123 ft Shiva statue, and the Arabian Sea"
+          className="h-full w-full object-cover object-center"
+        >
+          <source src={ARCH_VIDEO_SRC} type="video/mp4" />
+        </video>
+
+        {!compact ? (
+          <div
+            ref={videoSheenRef}
+            aria-hidden="true"
+            style={{ opacity: 0 }}
+            className="pointer-events-none absolute inset-0 z-10 transition-opacity"
+          />
+        ) : null}
+
+        {activeBand !== null ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 z-10 border-y border-[#FAF6F1]/70 bg-[#FAF6F1]/14 transition-all duration-200"
+            style={{
+              top: `${ELEVATION_MARKERS[activeBand].bandTop}%`,
+              height: `${ELEVATION_MARKERS[activeBand].bandHeight}%`,
+            }}
+          />
+        ) : null}
+
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={isPlaying ? "Pause aerial video" : "Play aerial video"}
+          className={`absolute right-3 bottom-3 z-20 flex cursor-pointer items-center justify-center rounded-full border border-[#FFFFFF]/30 bg-[#14110F]/45 text-[#FAF6F1] backdrop-blur-md transition-all hover:scale-105 hover:border-[#E3593C] hover:bg-[#E3593C] ${
+            compact ? "right-2.5 bottom-2.5 h-6 w-6" : "h-8 w-8"
+          }`}
+        >
+          {isPlaying ? (
+            <Pause className={compact ? "h-2.5 w-2.5" : "h-3.5 w-3.5"} strokeWidth={2} />
+          ) : (
+            <Play
+              className={compact ? "h-2.5 w-2.5 translate-x-[0.5px]" : "h-3.5 w-3.5 translate-x-[0.5px]"}
+              strokeWidth={2}
+            />
+          )}
+        </button>
+      </div>
+
+      {!compact ? (
+        <div
+          role="group"
+          aria-label="Aerial video vertical landmarks"
+          className="absolute top-0 bottom-0 left-[calc(100%+18px)] hidden w-[134px] flex-col xl:block"
+        >
+          <span className="absolute inset-y-[6%] left-0 w-px bg-[#14110F]/14" />
+          {ELEVATION_MARKERS.map((m) => {
+            const active = activeBand === m.id;
+            return (
+              <button
+                key={m.label}
+                type="button"
+                onMouseEnter={() => setActiveBand(m.id)}
+                onMouseLeave={() => setActiveBand(null)}
+                onFocus={() => setActiveBand(m.id)}
+                onBlur={() => setActiveBand(null)}
+                style={{ top: `${m.pct}%` }}
+                className="group/tick absolute left-0 flex -translate-y-1/2 cursor-default items-center gap-2 text-left"
+              >
+                <span
+                  className={`block h-1.5 w-1.5 -translate-x-[2.5px] rounded-full transition-transform duration-200 ${
+                    active ? "scale-150 bg-[#E3593C]" : m.accent ? "bg-[#E3593C]" : "bg-[#14110F]/45"
+                  }`}
+                />
+                <span
+                  className={`font-sans text-[9.5px] leading-tight font-medium tracking-[0.12em] uppercase transition-colors ${
+                    active || m.accent
+                      ? "text-[#E3593C]"
+                      : "text-[#14110F]/52 group-hover/tick:text-[#14110F]"
+                  }`}
+                >
+                  {m.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const renderEditorialStatement = (compact: boolean) => (
+    <div data-side-item className={compact ? "flex flex-col gap-2" : "flex flex-col gap-4 lg:gap-5"}>
+      <p
+        className={`font-sans font-light text-[#14110F]/72 ${
+          compact
+            ? "text-[12.5px] leading-[1.68]"
+            : "max-w-[54ch] text-[clamp(15px,1.25vw,18.5px)] leading-[1.78]"
+        }`}
+      >
+        Inside{" "}
+        <button
+          type="button"
+          onClick={handleCopyAddress}
+          onMouseEnter={() => setActiveBand(2)}
+          onMouseLeave={() => setActiveBand(null)}
+          onFocus={() => setActiveBand(2)}
+          onBlur={() => setActiveBand(null)}
+          title="Click to copy hotel address"
+          className={`inline cursor-pointer border-b pb-[1px] font-sans font-semibold tracking-[0.04em] text-[#14110F] transition-colors ${
+            activeBand === 2
+              ? "border-[#E3593C] bg-[#E3593C]/10 text-[#E3593C]"
+              : "border-[#14110F]/26 hover:border-[#E3593C] hover:text-[#E3593C]"
+          }`}
+        >
+          Nayak Plaza
+        </button>{" "}
+        right along{" "}
+        <span className="font-sans text-[0.94em] font-medium tracking-[0.015em] text-[#14110F]">
+          Murudeshwar Temple Highway
+        </span>
+        , our{" "}
+        <span
+          className={`mx-[0.08em] inline-block align-[-0.07em] font-serif leading-none font-light tracking-[-0.03em] text-[#E3593C] tabular-nums ${
+            compact ? "text-[1.85rem]" : "text-[clamp(2.2rem,2.7vw,2.75rem)]"
+          }`}
+        >
+          26
+        </span>{" "}
+        boutique rooms are made for{" "}
+        <span className="font-serif text-[1.22em] leading-none font-normal text-[#14110F] italic">
+          pilgrims
+        </span>
+        ,{" "}
+        <span className="font-serif text-[1.22em] leading-none font-normal text-[#14110F] italic">
+          families
+        </span>
+        , and coastal travellers — a{" "}
+        <span className="font-serif text-[1.24em] leading-none font-normal text-[#E3593C] tabular-nums">
+          3–5 min walk
+        </span>{" "}
+        from both{" "}
+        <button
+          type="button"
+          onMouseEnter={() => setActiveBand(1)}
+          onMouseLeave={() => setActiveBand(null)}
+          onFocus={() => setActiveBand(1)}
+          onBlur={() => setActiveBand(null)}
+          className={bandLinkClass(1)}
+        >
+          Murdeshwar Temple
+        </button>{" "}
+        and the{" "}
+        <button
+          type="button"
+          onMouseEnter={() => setActiveBand(0)}
+          onMouseLeave={() => setActiveBand(null)}
+          onFocus={() => setActiveBand(0)}
+          onBlur={() => setActiveBand(null)}
+          className={bandLinkClass(0, true)}
+        >
+          Arabian Sea
+        </button>
+        .
+      </p>
+
+      {!compact ? (
+        <p className="max-w-[50ch] font-sans text-[13.5px] leading-[1.68] font-light text-[#14110F]/62 lg:text-[14.5px]">
+          Whether arriving for a spiritual darshan, a quiet weekend along the{" "}
+          <span className="font-medium text-[#14110F]/82">Uttara Kannada</span>{" "}
+          coast, or a group trip — spotless air-conditioned comfort meets warm
+          local hospitality.{" "}
+          <span className="font-serif text-[1.2em] font-normal text-[#E3593C] italic">
+            Experience the Divine Comfort.
+          </span>
+        </p>
+      ) : null}
+    </div>
+  );
+
+  // ===== REDUCED MOTION (unpinned normal flow) =====
   if (prefersReducedMotion) {
     return (
       <section
         id="about-window"
-        ref={sectionRef}
+        ref={stageRef}
         aria-label="About Nayak's Sujay"
-        className="relative z-20 w-full bg-[#FAF7F2] px-6 py-20 text-[#14110F] md:px-10 lg:px-14 lg:py-28"
+        className="relative z-20 w-full bg-[#FAF6F1] px-6 py-20 text-[#14110F] md:px-10 lg:px-14 lg:py-24"
       >
-        <div className="mx-auto max-w-[1440px]">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
-            <div className="lg:col-span-6">
-              <p className="font-sans text-[10.5px] font-semibold tracking-[0.24em] text-[#14110F]/72 uppercase">
-                MURDESHWAR · KARNATAKA COAST
-              </p>
-              <h2 className="mt-5 font-serif text-[clamp(1.65rem,2.9vw,2.75rem)] font-light leading-[1.22] tracking-[-0.015em] text-[#14110F]">
-                A quiet coastal stay shaped by{" "}
-                <span className="italic text-[#E3593C]">
-                  temple-town calm &amp; sunset light,
-                </span>{" "}
-                where the Arabian Sea breeze meets warm plaster along Murudeshwar
-                Temple Highway.{" "}
-                <span className="italic text-[#E3593C]">
-                  Experience the Divine Comfort.
-                </span>
-              </h2>
-              <p className="mt-6 font-sans text-[11px] tracking-[0.16em] text-[#14110F]/56 uppercase">
-                NAYAK PLAZA, MURUDESHWAR TEMPLE HIGHWAY
-              </p>
+        <div className="mx-auto grid max-w-[1440px] grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
+          <div className="flex flex-col gap-6 lg:col-span-7">
+            <div className="flex items-center gap-2.5">
+              <SujayFlower size={15} color="#E3593C" />
+              <span className="font-sans text-[10px] font-semibold tracking-[0.22em] text-[#14110F]/72 uppercase">
+                Nayak&apos;s Sujay · Nayak Plaza
+              </span>
             </div>
-            <div className="flex justify-center lg:col-span-6 lg:justify-end">
-              <div
-                style={{ borderRadius: ARCH_BORDER_RADIUS }}
-                className="relative aspect-[9/14] w-full max-w-[380px] overflow-hidden bg-[#14110F] shadow-[0_28px_72px_-24px_rgba(20,17,15,0.22)]"
+            <h2 className="font-serif text-[clamp(2.35rem,4.5vw,4.25rem)] leading-[1.02] font-light tracking-[-0.03em]">
+              Built for the coast.
+              <br />
+              Close to <span className="text-[#E3593C] italic">everything.</span>
+            </h2>
+            {renderEditorialStatement(false)}
+            <div className="flex flex-wrap items-center gap-5 pt-2">
+              <MagneticButton variant="dark" size="sm" onClick={onOpenDetailsPrompt}>
+                Book a stay
+              </MagneticButton>
+              <a
+                href={SITE_CONFIG.contact.phoneHref}
+                className="font-sans text-[11px] font-medium tracking-[0.14em] text-[#14110F]/68 uppercase transition-colors hover:text-[#E3593C]"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={ARCH_PHOTO_SRC}
-                  alt="Nayak's Sujay hotel along Murudeshwar Temple Highway"
-                  className="h-full w-full object-cover object-center"
-                />
-              </div>
+                {SITE_CONFIG.contact.phoneDisplay}
+              </a>
             </div>
           </div>
 
-          <div className="mt-20 grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
-            <div className="flex flex-col items-center lg:col-span-5">
-              <p className="mb-4 font-sans text-[10.5px] font-medium tracking-[0.26em] text-[#14110F]/58 uppercase">
-                A WINDOW TO MURDESHWAR
-              </p>
-              <div
-                style={{ borderRadius: ARCH_BORDER_RADIUS }}
-                className="relative aspect-[9/14] w-full max-w-[400px] overflow-hidden bg-[#14110F] shadow-[0_28px_72px_-24px_rgba(20,17,15,0.22)]"
+          <div className="flex justify-center lg:col-span-5 lg:justify-end">
+            <div className="relative aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-[0_56px_0_56px] bg-[#14110F] shadow-[0_28px_72px_-26px_rgba(20,17,15,0.28)]">
+              <video
+                poster={ARCH_VIDEO_POSTER}
+                muted
+                loop
+                playsInline
+                controls
+                preload="metadata"
+                aria-label="Vertical aerial video showing Nayak's Sujay, the Raja Gopuram, the 123 ft Shiva statue, and the Arabian Sea"
+                className="h-full w-full object-cover object-center"
               >
-                <video
-                  poster={ARCH_VIDEO_POSTER}
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
-                  aria-label="Murdeshwar Temple & Coast"
-                  className="h-full w-full object-cover object-[center_18%]"
-                >
-                  <source src={ARCH_VIDEO_SRC} type="video/mp4" />
-                </video>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-16 lg:col-span-7">
-              <article>
-                <span className="font-sans text-[10px] font-medium tracking-[0.24em] text-[#E3593C] uppercase">
-                  01 · MURDESHWAR
-                </span>
-                <h3 className="mt-3 font-serif text-[clamp(2.3rem,4.4vw,4rem)] font-light leading-[1.04] tracking-[-0.025em] text-[#14110F]">
-                  The temple
-                </h3>
-                <p className="mt-4 max-w-[42ch] font-sans text-[17px] leading-[1.7] text-[#14110F]/76">
-                  Set along Murudeshwar Temple Highway, Nayak&apos;s Sujay places the
-                  sacred town and its towering coastal landmark right at your doorstep.
-                </p>
-                <div className="mt-8">
-                  <ChapterStat
-                    statKey="shiva-rm"
-                    value={123}
-                    suffix="ft"
-                    label="SHIVA STATUE, A LANDMARK AT YOUR DOORSTEP"
-                  />
-                </div>
-              </article>
-
-              <article>
-                <span className="font-sans text-[10px] font-medium tracking-[0.24em] text-[#E3593C] uppercase">
-                  02 · ARABIAN SEA
-                </span>
-                <h3 className="mt-3 font-serif text-[clamp(2.3rem,4.4vw,4rem)] font-light leading-[1.04] tracking-[-0.025em] text-[#14110F]">
-                  The sea
-                </h3>
-                <p className="mt-4 max-w-[42ch] font-sans text-[17px] leading-[1.7] text-[#14110F]/76">
-                  Coastal calm and sunset light define the rhythm of every day here —
-                  quiet mornings by the shore and warm evening air returning from the
-                  horizon.
-                </p>
-                <div className="mt-8 flex flex-col gap-2">
-                  <span className="font-serif text-[clamp(2.2rem,3.6vw,3.1rem)] font-light italic leading-none text-[#E3593C]">
-                    Sea &amp; sunset
-                  </span>
-                  <span aria-hidden="true" className="block h-px w-12 bg-[#14110F]/20" />
-                  <span className="font-sans text-[11px] font-medium tracking-[0.2em] text-[#14110F]/64 uppercase">
-                    KARNATAKA COAST CALM
-                  </span>
-                </div>
-              </article>
-
-              <article>
-                <span className="font-sans text-[10px] font-medium tracking-[0.24em] text-[#E3593C] uppercase">
-                  03 · NAYAK PLAZA
-                </span>
-                <h3 className="mt-3 font-serif text-[clamp(2.3rem,4.4vw,4rem)] font-light leading-[1.04] tracking-[-0.025em] text-[#14110F]">
-                  Your stay
-                </h3>
-                <p className="mt-4 max-w-[42ch] font-sans text-[17px] leading-[1.7] text-[#14110F]/76">
-                  Built for unhurried rest — clean, calm, and thoughtfully arranged for
-                  couples, families, and coastal travellers arriving in Murdeshwar.
-                </p>
-                <div className="mt-8 grid grid-cols-3 gap-6">
-                  <ChapterStat statKey="rooms-rm" value={26} label="ROOMS" compact />
-                  <ChapterStat statKey="opened-rm" value={2026} label="OPENED" compact />
-                  <ChapterStat statKey="types-rm" value={5} label="ROOM TYPES" compact />
-                </div>
-                <div className="mt-10">
-                  <MagneticButton
-                    variant="dark"
-                    size="md"
-                    onClick={onOpenDetailsPrompt}
-                  >
-                    Book a stay
-                  </MagneticButton>
-                </div>
-              </article>
+                <source src={ARCH_VIDEO_SRC} type="video/mp4" />
+              </video>
             </div>
           </div>
         </div>
@@ -1042,302 +721,268 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
   }
 
   return (
-    <section
-      id="about-window"
-      ref={sectionRef}
-      aria-label="About Nayak's Sujay"
-      className="relative z-20 h-[100svh] w-full overflow-hidden bg-[#FAF7F2] text-[#14110F]"
+    /* Native sticky track (`-mt-[100svh]`): ZERO GSAP pin:true — buttery on iOS Safari & Android! */
+    <div
+      ref={trackRef}
+      className="relative z-20 -mt-[100svh] h-[270svh] w-full bg-[#FAF6F1] md:h-[300svh]"
     >
-      {/* ===================== ARCH WINDOW (Intro right -> Open center-left / Mobile top 62svh) ===================== */}
-      <p
-        ref={archLabelRef}
-        style={{ opacity: 0, visibility: "hidden" }}
-        className="pointer-events-none absolute z-20 text-center font-sans text-[9.5px] font-medium tracking-[0.26em] text-[#14110F]/62 uppercase md:text-[10.5px] md:tracking-[0.28em]"
+      <section
+        id="about-window"
+        ref={stageRef}
+        aria-label="About Nayak's Sujay"
+        className="sticky top-0 h-[100dvh] w-full overflow-hidden bg-[#FAF6F1] text-[#14110F]"
       >
-        A WINDOW TO MURDESHWAR
-      </p>
+        {/* Content stage stays dead still during hold, gently recedes under rising orange wave */}
+        <div ref={contentStageRef} className="relative z-10 h-full w-full will-change-transform">
+          {/* ===================== DESKTOP LAYOUT ===================== */}
+          {isDesktop === true ? (
+            <div className="mx-auto flex h-full w-full max-w-[1440px] items-center justify-between gap-10 px-10 pt-[88px] pb-[78px] lg:gap-14 lg:px-14">
+              {/* LEFT WING — pure horizontal slide from LEFT */}
+              <div
+                ref={leftColRef}
+                className="flex w-full max-w-[610px] flex-col gap-5 lg:gap-6 will-change-[transform,opacity]"
+              >
+                <div data-side-item className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-2.5">
+                    <SujayFlower size={15} color="#E3593C" className="shrink-0" />
+                    <span className="font-sans text-[10px] font-semibold tracking-[0.22em] text-[#14110F]/72 uppercase">
+                      Nayak&apos;s Sujay · Nayak Plaza
+                    </span>
+                  </div>
+                  <span className="font-sans text-[10px] font-medium tracking-[0.2em] text-[#14110F]/46 uppercase tabular-nums">
+                    Est. 2026
+                  </span>
+                </div>
 
-      <div
-        ref={archMoverRef}
-        style={{ borderRadius: ARCH_BORDER_RADIUS }}
-        className="pointer-events-none absolute top-0 left-0 z-10 h-[min(62svh,calc(70svh-104px),calc(100svh-338px))] w-[76vw] max-w-[340px] origin-center overflow-hidden bg-[#14110F] shadow-[0_28px_72px_-26px_rgba(20,17,15,0.28)] md:h-[min(82svh,calc(100svh-140px))] md:w-[min(42vw,580px)] md:max-w-none"
-      >
-        {/* Hotel photo shown during Intro, crossfades smoothly into the vertical video */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          ref={archPhotoRef}
-          src={ARCH_PHOTO_SRC}
-          alt="Nayak's Sujay along Murudeshwar Temple Highway"
-          loading="eager"
-          decoding="async"
-          className="absolute inset-0 h-full w-full object-cover object-center"
-        />
+                <h2
+                  data-side-item
+                  className="font-serif text-[clamp(2.55rem,4.45vw,4.35rem)] leading-[1.01] font-light tracking-[-0.03em] text-[#14110F]"
+                >
+                  Built for the coast.
+                  <br />
+                  Close to <span className="text-[#E3593C] italic">everything.</span>
+                </h2>
 
-        {/* Vertical temple & coast video inside the arch mask */}
+                {renderEditorialStatement(false)}
+
+                <div
+                  data-side-item
+                  className="grid grid-cols-3 gap-4 border-t border-[#14110F]/12 pt-5"
+                >
+                  <div className="flex flex-col gap-1">
+                    <span className="font-serif text-[20px] leading-none font-normal text-[#14110F] tabular-nums lg:text-[22px]">
+                      3–5 <span className="text-[0.82em] text-[#E3593C] italic">min</span>
+                    </span>
+                    <span className="font-sans text-[9px] font-medium tracking-[0.16em] text-[#14110F]/52 uppercase">
+                      Temple &amp; beach walk
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyAddress}
+                    className="group/addr flex cursor-pointer flex-col gap-1 border-l border-[#14110F]/12 pl-4 text-left focus-visible:outline-[#E3593C]"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-serif text-[20px] leading-none font-normal text-[#14110F] transition-colors group-hover/addr:text-[#E3593C] lg:text-[22px]">
+                      {copied ? "Copied" : "Temple Hwy"}
+                      {copied ? (
+                        <Check className="h-3.5 w-3.5 text-[#E3593C]" />
+                      ) : (
+                        <Copy className="h-3 w-3 text-[#14110F]/34 transition-colors group-hover/addr:text-[#E3593C]" />
+                      )}
+                    </span>
+                    <span className="font-sans text-[9px] font-medium tracking-[0.16em] text-[#14110F]/52 uppercase">
+                      Nayak Plaza · 581350
+                    </span>
+                  </button>
+
+                  <div className="flex flex-col gap-1 border-l border-[#14110F]/12 pl-4">
+                    <span className="font-serif text-[20px] leading-none font-normal text-[#14110F] lg:text-[22px]">
+                      Uttara Kannada
+                    </span>
+                    <span className="font-sans text-[9px] font-medium tracking-[0.16em] text-[#14110F]/52 uppercase">
+                      Karnataka coast
+                    </span>
+                  </div>
+                </div>
+
+                <div data-side-item className="flex items-center gap-6 pt-1">
+                  <MagneticButton
+                    variant="dark"
+                    size="sm"
+                    onClick={onOpenDetailsPrompt}
+                    className="h-11 px-6 text-[11px]"
+                  >
+                    Book a stay
+                  </MagneticButton>
+                  <a
+                    href={SITE_CONFIG.contact.phoneHref}
+                    className="font-sans text-[11px] font-medium tracking-[0.14em] text-[#14110F]/68 uppercase transition-colors hover:text-[#E3593C]"
+                  >
+                    {SITE_CONFIG.contact.phoneDisplay}
+                  </a>
+                </div>
+              </div>
+
+              {/* RIGHT WING — pure horizontal slide from RIGHT */}
+              <div
+                ref={rightColRef}
+                className="flex shrink-0 items-center justify-end xl:mr-[152px] will-change-[transform,opacity]"
+              >
+                {renderVerticalVideo(false)}
+              </div>
+            </div>
+          ) : null}
+
+          {/* ===================== MOBILE LAYOUT (ALL ELEMENTS SLIDE LEFT/RIGHT CLEANLY!) ===================== */}
+          {isDesktop === false ? (
+            <div className="flex h-full w-full flex-col justify-between gap-2.5 px-5 pt-[76px] pb-[max(22px,env(safe-area-inset-bottom))]">
+              <div ref={leftColRef} className="flex flex-col gap-1 will-change-[transform,opacity]">
+                <div data-side-item className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <SujayFlower size={13} color="#E3593C" />
+                    <span className="font-sans text-[9px] font-semibold tracking-[0.2em] text-[#14110F]/68 uppercase">
+                      Nayak Plaza · Temple Hwy
+                    </span>
+                  </div>
+                  <span className="font-sans text-[8.5px] font-medium tracking-[0.18em] text-[#14110F]/46 uppercase tabular-nums">
+                    Est. 2026
+                  </span>
+                </div>
+                <h2
+                  data-side-item
+                  className="font-serif text-[clamp(1.65rem,6.9vw,2.1rem)] leading-[1.03] font-light tracking-[-0.03em]"
+                >
+                  Built for the coast.{" "}
+                  <span className="text-[#E3593C] italic">Close to everything.</span>
+                </h2>
+              </div>
+
+              <div
+                ref={rightColRef}
+                className="flex min-h-0 flex-1 items-center justify-center will-change-[transform,opacity]"
+              >
+                {renderVerticalVideo(true)}
+              </div>
+
+              <div
+                ref={mobBottomRef}
+                className="flex shrink-0 flex-col gap-2.5 will-change-[transform,opacity]"
+              >
+                {renderEditorialStatement(true)}
+                <div data-side-item className="flex shrink-0 items-center justify-center gap-2 pr-14 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyAddress}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#14110F]/15 bg-[#FFFFFF]/70 px-3 font-sans text-[9px] font-medium tracking-[0.11em] text-[#14110F]/80 uppercase whitespace-nowrap"
+                  >
+                    {copied ? <Check className="h-3 w-3 text-[#E3593C]" /> : <Copy className="h-3 w-3 text-[#E3593C]" />}
+                    <span>{copied ? "Copied" : "Copy address"}</span>
+                  </button>
+                  <MagneticButton
+                    variant="dark"
+                    size="sm"
+                    onClick={onOpenDetailsPrompt}
+                    className="h-9 px-4 text-[9.5px]"
+                  >
+                    Book a stay
+                  </MagneticButton>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {isDesktop === null ? <div className="h-full w-full bg-[#FAF6F1]" /> : null}
+        </div>
+
+        {/* ===================== LUMINOUS VERMILION COASTAL WAVE (DESKTOP + MOBILE 60FPS!) ===================== */}
         <div
-          ref={archVideoWrapRef}
-          style={{ opacity: 0 }}
-          className="absolute inset-0 h-full w-full"
+          ref={waveStageRef}
+          aria-hidden="true"
+          style={{ visibility: "hidden" }}
+          className="pointer-events-none absolute inset-0 z-30 overflow-hidden"
         >
+          {/* Layer 1: Optical frosted haze (backdrop-blur enabled cleanly on md+ desktop) */}
           <div
-            ref={archVideoScaleRef}
-            className="h-full w-full origin-center"
+            ref={waveBlurRef}
+            style={{
+              transform: "translate3d(0, 72%, 0)",
+              opacity: 0,
+              maskImage:
+                "linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.88) 56%, rgba(0,0,0,0) 100%)",
+              WebkitMaskImage:
+                "linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.88) 56%, rgba(0,0,0,0) 100%)",
+              background:
+                "linear-gradient(to top, rgba(227,89,60,0.44) 0%, rgba(255,152,110,0.22) 48%, rgba(250,246,241,0) 100%)",
+            }}
+            className="absolute inset-x-0 top-0 h-[150%] md:backdrop-blur-[10px] will-change-[transform,opacity]"
+          />
+
+          {/* Layer 2: Soft apricot/coral atmospheric halo crest (pure SVG gradient on mobile, blurred on md+) */}
+          <div
+            ref={waveHaloRef}
+            style={{ transform: "translate3d(-4%, 72%, 0)" }}
+            className="absolute -inset-x-[12%] top-0 h-[150%] md:blur-[22px] will-change-transform"
           >
-            <video
-              ref={archVideoRef}
-              muted
-              loop
-              playsInline
-              preload="metadata"
-              poster={ARCH_VIDEO_POSTER}
-              aria-label="Murudeshwar temple and Arabian Sea coastline"
-              className="h-full w-full object-cover object-[center_18%]"
-            >
-              <source src={ARCH_VIDEO_SRC} type="video/mp4" />
-            </video>
+            <svg viewBox="0 0 1440 1500" preserveAspectRatio="none" className="block h-full w-full">
+              <defs>
+                <linearGradient id="sujay-wave-halo" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#FFA884" stopOpacity="0.32" />
+                  <stop offset="12%" stopColor="#FF8E63" stopOpacity="0.58" />
+                  <stop offset="32%" stopColor="#E3593C" stopOpacity="0.92" />
+                  <stop offset="100%" stopColor="#E3593C" stopOpacity="1" />
+                </linearGradient>
+              </defs>
+              <path d={WAVE_HALO_D} fill="url(#sujay-wave-halo)" />
+            </svg>
+          </div>
+
+          {/* Layer 3: Mid luminous silk ribbon with warm peach crest highlight */}
+          <div
+            ref={waveMidRef}
+            style={{ transform: "translate3d(3.5%, 74%, 0)" }}
+            className="absolute -inset-x-[12%] top-0 h-[150%] md:blur-[9px] will-change-transform"
+          >
+            <svg viewBox="0 0 1440 1500" preserveAspectRatio="none" className="block h-full w-full">
+              <defs>
+                <linearGradient id="sujay-wave-mid" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#FFD2BC" stopOpacity="0.52" />
+                  <stop offset="12%" stopColor="#FF7E57" stopOpacity="0.82" />
+                  <stop offset="28%" stopColor="#E3593C" stopOpacity="0.98" />
+                  <stop offset="100%" stopColor="#E3593C" stopOpacity="1" />
+                </linearGradient>
+              </defs>
+              <path d={WAVE_MID_D} fill="url(#sujay-wave-mid)" />
+              <path
+                d={WAVE_CREST_STROKE_D}
+                fill="none"
+                stroke="#FFE8DA"
+                strokeOpacity="0.58"
+                strokeWidth="18"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+
+          {/* Layer 4: Front solid #E3593C body filling 100% seamlessly into AmenitiesSection */}
+          <div
+            ref={waveSolidRef}
+            style={{ transform: "translate3d(-2%, 76%, 0)" }}
+            className="absolute -inset-x-[12%] top-0 h-[150%] will-change-transform"
+          >
+            <svg viewBox="0 0 1440 1500" preserveAspectRatio="none" className="block h-full w-full">
+              <defs>
+                <linearGradient id="sujay-wave-solid" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#F26946" stopOpacity="0.92" />
+                  <stop offset="10%" stopColor="#E3593C" stopOpacity="1" />
+                  <stop offset="100%" stopColor="#E3593C" stopOpacity="1" />
+                </linearGradient>
+              </defs>
+              <path d={WAVE_SOLID_D} fill="url(#sujay-wave-solid)" />
+            </svg>
           </div>
         </div>
-      </div>
-
-      {/* ===================== INTRO MANIFESTO (p 0.00-0.10, exits upward inside mask 0.10-0.17) ===================== */}
-      <div
-        ref={introWrapRef}
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex h-[40svh] flex-col justify-center pr-12 pl-6 pb-5 md:inset-y-0 md:right-auto md:left-[max(36px,min(88px,5.5vw))] md:h-auto md:w-[min(47vw,620px)] md:px-0 md:pt-16 md:pb-8"
-      >
-        <div className="max-w-[560px]">
-          <p
-            ref={introTopLabelRef}
-            className="font-sans text-[9.5px] font-semibold tracking-[0.24em] text-[#14110F]/72 uppercase md:text-[10.5px]"
-          >
-            MURDESHWAR · KARNATAKA COAST
-          </p>
-          <h2
-            ref={introHeadlineRef}
-            className="mt-2.5 font-serif text-[clamp(1.16rem,4.6vw,1.42rem)] font-light leading-[1.24] tracking-[-0.015em] text-[#14110F] md:mt-5 md:text-[clamp(1.75rem,2.95vw,2.85rem)] md:leading-[1.22]"
-          >
-            A quiet coastal stay shaped by{" "}
-            <span className="italic text-[#E3593C]">
-              temple-town calm &amp; sunset light,
-            </span>{" "}
-            where the Arabian Sea breeze meets warm plaster along Murudeshwar
-            Temple Highway.{" "}
-            <span className="italic text-[#E3593C]">
-              Experience the Divine Comfort.
-            </span>
-          </h2>
-          <p
-            ref={introBottomLabelRef}
-            className="mt-3 font-sans text-[9.5px] tracking-[0.16em] text-[#14110F]/56 uppercase md:mt-6 md:text-[11px]"
-          >
-            NAYAK PLAZA, MURUDESHWAR TEMPLE HIGHWAY
-          </p>
-        </div>
-      </div>
-
-      {/* ===================== CHAPTER COLUMN (Desktop right half / Mobile bottom ~30svh) ===================== */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex h-[max(30svh,234px)] flex-col justify-center pr-12 pl-6 pb-3 md:inset-y-0 md:right-[clamp(64px,7.5vw,120px)] md:left-[calc(max(36px,min(88px,5.5vw))+min(42vw,580px)+clamp(32px,4.5vw,76px))] md:h-auto md:px-0 md:pt-16 md:pb-8">
-        <div className="relative h-full w-full md:h-[min(64svh,520px)]">
-          {/* CHAPTER 01 — The temple */}
-          <article
-            ref={ch1WrapRef}
-            style={{ visibility: "hidden" }}
-            className="absolute inset-0 flex flex-col justify-center"
-          >
-            <span
-              ref={ch1EyebrowRef}
-              className="font-sans text-[9.5px] font-medium tracking-[0.24em] text-[#E3593C] uppercase md:text-[10.5px]"
-            >
-              01 · MURDESHWAR
-            </span>
-            <h3
-              ref={ch1TitleRef}
-              className="mt-1.5 font-serif text-[clamp(1.75rem,6.5vw,2.2rem)] font-light leading-[1.03] tracking-[-0.025em] text-[#14110F] md:mt-4 md:text-[clamp(2.85rem,4.9vw,4.7rem)]"
-            >
-              The temple
-            </h3>
-            <p
-              ref={ch1BodyRef}
-              className="mt-2 max-w-[38ch] font-sans text-[12.5px] leading-[1.48] text-[#14110F]/76 md:mt-5 md:text-[clamp(16px,1.25vw,19px)] md:leading-[1.68]"
-            >
-              Set along Murudeshwar Temple Highway, Nayak&apos;s Sujay places the
-              sacred town and its towering coastal landmark right at your
-              doorstep.
-            </p>
-            <div ref={ch1StatRef} className="mt-3 md:mt-9">
-              <ChapterStat
-                statKey="shiva"
-                value={123}
-                suffix="ft"
-                label="SHIVA STATUE, A LANDMARK AT YOUR DOORSTEP"
-              />
-            </div>
-          </article>
-
-          {/* CHAPTER 02 — The sea */}
-          <article
-            ref={ch2WrapRef}
-            style={{ visibility: "hidden" }}
-            className="absolute inset-0 flex flex-col justify-center"
-          >
-            <span
-              ref={ch2EyebrowRef}
-              className="font-sans text-[9.5px] font-medium tracking-[0.24em] text-[#E3593C] uppercase md:text-[10.5px]"
-            >
-              02 · ARABIAN SEA
-            </span>
-            <h3
-              ref={ch2TitleRef}
-              className="mt-1.5 font-serif text-[clamp(1.75rem,6.5vw,2.2rem)] font-light leading-[1.03] tracking-[-0.025em] text-[#14110F] md:mt-4 md:text-[clamp(2.85rem,4.9vw,4.7rem)]"
-            >
-              The sea
-            </h3>
-            <p
-              ref={ch2BodyRef}
-              className="mt-2 max-w-[38ch] font-sans text-[12.5px] leading-[1.48] text-[#14110F]/76 md:mt-5 md:text-[clamp(16px,1.25vw,19px)] md:leading-[1.68]"
-            >
-              Coastal calm and sunset light define the rhythm of every day here
-              — quiet mornings by the shore and warm evening air returning from
-              the horizon.
-            </p>
-            <div
-              ref={ch2StatRef}
-              className="mt-3 flex flex-col gap-1.5 md:mt-9 md:gap-2"
-            >
-              <span className="font-serif text-[clamp(1.8rem,6.5vw,2.3rem)] font-light italic leading-none text-[#E3593C] md:text-[clamp(2.4rem,3.6vw,3.3rem)]">
-                Sea &amp; sunset
-              </span>
-              <span
-                aria-hidden="true"
-                data-stat-line
-                className="block h-px w-8 origin-left bg-[#14110F]/20 md:w-12"
-              />
-              <span className="font-sans text-[9.5px] font-medium tracking-[0.18em] text-[#14110F]/64 uppercase md:text-[11px] md:tracking-[0.2em]">
-                KARNATAKA COAST CALM
-              </span>
-            </div>
-          </article>
-
-          {/* CHAPTER 03 — Your stay */}
-          <article
-            ref={ch3WrapRef}
-            style={{ visibility: "hidden", pointerEvents: "none" }}
-            className="absolute inset-0 flex flex-col justify-center"
-          >
-            <span
-              ref={ch3EyebrowRef}
-              className="font-sans text-[9.5px] font-medium tracking-[0.24em] text-[#E3593C] uppercase md:text-[10.5px]"
-            >
-              03 · NAYAK PLAZA
-            </span>
-            <h3
-              ref={ch3TitleRef}
-              className="mt-1.5 font-serif text-[clamp(1.75rem,6.5vw,2.2rem)] font-light leading-[1.03] tracking-[-0.025em] text-[#14110F] md:mt-4 md:text-[clamp(2.85rem,4.9vw,4.7rem)]"
-            >
-              Your stay
-            </h3>
-            <p
-              ref={ch3BodyRef}
-              className="mt-1.5 max-w-[38ch] font-sans text-[12px] leading-[1.44] text-[#14110F]/76 md:mt-5 md:text-[clamp(16px,1.25vw,19px)] md:leading-[1.68]"
-            >
-              Built for unhurried rest — clean, calm, and thoughtfully arranged
-              for couples, families, and coastal travellers arriving in
-              Murdeshwar.
-            </p>
-
-            <div
-              ref={ch3StatsRef}
-              className="mt-3 grid grid-cols-3 gap-3 md:mt-9 md:gap-8"
-            >
-              <ChapterStat
-                statKey="rooms"
-                value={26}
-                label="ROOMS"
-                portal
-                compact
-              />
-              <ChapterStat
-                statKey="opened"
-                value={2026}
-                label="OPENED"
-                compact
-              />
-              <ChapterStat
-                statKey="types"
-                value={5}
-                label="ROOM TYPES"
-                compact
-              />
-            </div>
-
-            <div ref={ch3BtnRef} className="mt-3.5 md:mt-10">
-              <MagneticButton
-                variant="dark"
-                size="sm"
-                onClick={onOpenDetailsPrompt}
-                className="md:h-12 md:px-6 md:text-[11px]"
-              >
-                Book a stay
-              </MagneticButton>
-            </div>
-          </article>
-        </div>
-      </div>
-
-      {/* ===================== FAR-RIGHT PROGRESS RAIL (01 — 02 — 03) ===================== */}
-      <div
-        ref={railRef}
-        aria-hidden="true"
-        style={{ opacity: 0, visibility: "hidden" }}
-        className="pointer-events-none absolute top-1/2 right-3 z-20 flex -translate-y-1/2 flex-col items-end gap-4 md:right-6 lg:right-8"
-      >
-        <div className="relative flex flex-col items-end gap-6 py-1 md:gap-7">
-          <span className="absolute top-2 right-[3px] bottom-2 w-px bg-[#14110F]/14" />
-          <span
-            ref={railFillRef}
-            className="absolute top-2 right-[3px] bottom-2 w-px origin-top bg-[#E3593C]"
-            style={{ transform: "scaleY(0)" }}
-          />
-          {PROGRESS_TICKS.map((label, idx) => (
-            <span
-              key={label}
-              className="relative flex items-center gap-2 pr-1"
-            >
-              <span
-                ref={(el) => {
-                  railNumRefs.current[idx] = el;
-                }}
-                className="font-sans text-[9px] font-medium tracking-[0.16em] text-[#14110F]/36 tabular-nums transition-colors duration-300 md:text-[10px]"
-              >
-                {label}
-              </span>
-              <span
-                ref={(el) => {
-                  railBarRefs.current[idx] = el;
-                }}
-                className="block h-px w-2 origin-right bg-[#14110F]/20 transition-colors duration-300"
-              />
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* ===================== TRANSPARENT FINALE ZOOM STAGE (exact vector paths — sharp & locked!) ===================== */}
-      <div
-        ref={zoomStageRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-40 overflow-hidden"
-        style={{ visibility: "hidden" }}
-      >
-        <svg
-          ref={big26SvgRef}
-          xmlns="http://www.w3.org/2000/svg"
-          preserveAspectRatio="xMidYMid slice"
-          className="block h-full w-full"
-        >
-          <path d={GLYPH_2_PATH} fill="#E3593C" />
-          <path d={GLYPH_6_PATH} fill="#E3593C" />
-        </svg>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }
