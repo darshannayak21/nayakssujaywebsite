@@ -48,6 +48,7 @@ const photoSlideVariants = {
  */
 export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
   const stRef = useRef<ScrollTrigger | null>(null);
   const curtainRefs = useRef<(HTMLDivElement | null)[]>([]);
   const photoRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -98,18 +99,39 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
 
   const activeSlideIdx = slideState[activeRoomIdx]?.idx ?? 0;
 
-  // Wait until the iPad zoom finishes revealing Rooms before starting Room 01's auto-slide timer,
-  // and always reset A/C Double Bed back to photo 1 when crossing the iPad threshold.
+  // Pre-paint synchronously before Amenities dissolves away so there is zero black flash,
+  // and wait until the iPad handoff finishes before starting Room 01's auto-slide timer.
   useEffect(() => {
+    const syncPaint = (visible: boolean) => {
+      if (stageRef.current) {
+        stageRef.current.style.visibility = visible ? "visible" : "hidden";
+      }
+    };
+
     const syncInitial = () => {
-      if (prefersReducedMotion || document.body.dataset.roomsRevealed === "true") {
+      const revealed = prefersReducedMotion || document.body.dataset.roomsRevealed === "true";
+      syncPaint(revealed);
+      if (revealed) {
         setRoomsRevealed(true);
       }
     };
     const raf = requestAnimationFrame(syncInitial);
 
+    const onPaint = (e: Event) => {
+      const paint = Boolean((e as CustomEvent<{ paint?: boolean }>).detail?.paint);
+      syncPaint(paint || prefersReducedMotion);
+      if (paint) {
+        setSlideState((prev) =>
+          prev[0]?.idx === 0 && prev[0]?.dir === 1
+            ? prev
+            : prev.map((s, i) => (i === 0 ? { idx: 0, dir: 1 } : s))
+        );
+      }
+    };
+
     const onRevealed = (e: Event) => {
       const next = Boolean((e as CustomEvent<{ revealed?: boolean }>).detail?.revealed);
+      if (next) syncPaint(true);
       setRoomsRevealed(next);
       // Always start cleanly on photo 1 of A/C Double Bed when entering from the iPad
       setSlideState((prev) =>
@@ -119,9 +141,11 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
       );
     };
 
+    window.addEventListener("sujay:rooms-paint", onPaint);
     window.addEventListener("sujay:rooms-revealed", onRevealed);
     return () => {
       cancelAnimationFrame(raf);
+      window.removeEventListener("sujay:rooms-paint", onPaint);
       window.removeEventListener("sujay:rooms-revealed", onRevealed);
     };
   }, [prefersReducedMotion]);
@@ -288,12 +312,14 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
               }
             : {}),
           onEnter: () => {
+            if (stageRef.current) stageRef.current.style.visibility = "visible";
             if (!forcedVisible) {
               forcedVisible = true;
               setRoomsRevealed(true);
             }
           },
           onEnterBack: () => {
+            if (stageRef.current) stageRef.current.style.visibility = "visible";
             if (!forcedVisible) {
               forcedVisible = true;
               setRoomsRevealed(true);
@@ -303,9 +329,12 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
             forcedVisible = false;
           },
           onUpdate: (self) => {
-            if (self.progress > 0.005 && !forcedVisible) {
-              forcedVisible = true;
-              setRoomsRevealed(true);
+            if (self.progress > 0.005) {
+              if (stageRef.current) stageRef.current.style.visibility = "visible";
+              if (!forcedVisible) {
+                forcedVisible = true;
+                setRoomsRevealed(true);
+              }
             }
             updateThumbs(self.progress);
           },
@@ -489,7 +518,8 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
         className="relative z-[35] -mt-[100lvh] w-full bg-[#14110F]"
       >
         <section
-          style={{ visibility: roomsRevealed ? "visible" : "hidden" }}
+          ref={stageRef}
+          style={{ visibility: "hidden" }}
           className="sticky top-0 h-[100dvh] w-full overflow-hidden bg-[#14110F] text-[#FFFFFF]"
           aria-label="Rooms at Nayak's Sujay"
         >

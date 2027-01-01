@@ -702,15 +702,57 @@ export function AmenitiesSection() {
       // Keep Amenities pulled up by CSS -mt-[100svh] (stable across mobile URL-bar height shifts —
       // never overwrite marginTop with window.innerHeight on resize, which jumps mobile scroll).
 
-      // Hide Amenities until About's pinned "26" zoom completes AND hide after iPad finishes zooming into Rooms
+      // Hide Amenities until About's wave completes AND smoothly crossfade out once iPad reaches Rooms at top:0
       let aboutComplete = false;
       let doneAtEnd = false;
+      let paintRooms = false;
+      let hideTimer: number | null = null;
       let lastDispatchedRevealed: boolean | null = null;
-      const syncStageVisibility = () => {
+      let lastDispatchedPaint: boolean | null = null;
+
+      const clearHideTimer = () => {
+        if (hideTimer !== null) {
+          window.clearTimeout(hideTimer);
+          hideTimer = null;
+        }
+      };
+
+      const dispatchRoomsPaint = (paint: boolean) => {
+        if (lastDispatchedPaint === paint) return;
+        lastDispatchedPaint = paint;
+        window.dispatchEvent(
+          new CustomEvent("sujay:rooms-paint", { detail: { paint } })
+        );
+      };
+
+      const syncStageVisibility = (fadeOut = false) => {
         const revealed = aboutComplete && !doneAtEnd;
-        stage.style.visibility = revealed ? "visible" : "hidden";
-        stage.style.opacity = revealed ? "1" : "0";
-        stage.style.pointerEvents = revealed ? "auto" : "none";
+        if (revealed) {
+          clearHideTimer();
+          stage.style.transition = "none";
+          stage.style.visibility = "visible";
+          stage.style.opacity = "1";
+          stage.style.pointerEvents = "auto";
+        } else if (doneAtEnd && fadeOut) {
+          // Smooth optical dissolve directly onto the already-painted live Rooms section underneath
+          clearHideTimer();
+          stage.style.pointerEvents = "none";
+          stage.style.transition = "opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)";
+          stage.style.opacity = "0";
+          hideTimer = window.setTimeout(() => {
+            hideTimer = null;
+            if (doneAtEnd) {
+              stage.style.visibility = "hidden";
+              stage.style.transition = "none";
+            }
+          }, 280);
+        } else {
+          clearHideTimer();
+          stage.style.transition = "none";
+          stage.style.visibility = "hidden";
+          stage.style.opacity = "0";
+          stage.style.pointerEvents = "none";
+        }
 
         // Notify RoomsSection so Room 01 always starts cleanly on photo 1 after entering through the iPad
         if (lastDispatchedRevealed !== doneAtEnd) {
@@ -725,7 +767,7 @@ export function AmenitiesSection() {
           );
         }
       };
-      syncStageVisibility();
+      syncStageVisibility(false);
 
       const onAboutZoomState = (e: Event) => {
         const detail = (e as CustomEvent<{ complete?: boolean }>).detail;
@@ -1123,9 +1165,12 @@ export function AmenitiesSection() {
               }
             }
 
-            // Seamless 1-frame handoff into the live RoomsSection parked right underneath
-            doneAtEnd = p >= 0.998;
-            syncStageVisibility();
+            // Pre-paint live Rooms strictly behind the opaque zoomed iPad before handoff (zero black flash!)
+            const nextPaint = p >= 0.85 || doneAtEnd;
+            if (nextPaint !== paintRooms) {
+              paintRooms = nextPaint;
+              dispatchRoomsPaint(paintRooms);
+            }
           }
         };
 
@@ -1143,40 +1188,61 @@ export function AmenitiesSection() {
             applyGeometryToDom();
             applyHorizontal(self.progress);
             aboutComplete = self.scroll() >= self.start - 1;
-            doneAtEnd = self.progress >= 0.998;
-            syncStageVisibility();
+            const atRooms = self.scroll() >= self.end - 1;
+            doneAtEnd = atRooms;
+            paintRooms = self.progress >= 0.85 || atRooms;
+            dispatchRoomsPaint(paintRooms);
+            syncStageVisibility(false);
           },
           onEnter: () => {
             aboutComplete = true;
             doneAtEnd = false;
             stageOnOrange = true;
-            syncStageVisibility();
+            syncStageVisibility(false);
             syncTheme();
           },
           onEnterBack: () => {
             aboutComplete = true;
             doneAtEnd = false;
+            paintRooms = true;
+            dispatchRoomsPaint(true);
             stageOnOrange = true;
-            syncStageVisibility();
+            syncStageVisibility(false);
             syncTheme();
           },
           onLeave: () => {
+            applyHorizontal(1);
+            paintRooms = true;
+            dispatchRoomsPaint(true);
             doneAtEnd = true;
             stageOnOrange = false;
-            syncStageVisibility();
+            syncStageVisibility(true);
             syncTheme();
           },
           onLeaveBack: () => {
             aboutComplete = false;
             doneAtEnd = false;
+            paintRooms = false;
+            dispatchRoomsPaint(false);
             stageOnOrange = false;
-            syncStageVisibility();
+            syncStageVisibility(false);
             syncTheme();
           },
-          onUpdate: (self) => applyHorizontal(self.progress),
+          onUpdate: (self) => {
+            applyHorizontal(self.progress);
+            if (!doneAtEnd && self.scroll() >= self.end - 1) {
+              paintRooms = true;
+              dispatchRoomsPaint(true);
+              doneAtEnd = true;
+              stageOnOrange = false;
+              syncStageVisibility(true);
+              syncTheme();
+            }
+          },
         });
 
         return () => {
+          clearHideTimer();
           st.kill();
           stageOnOrange = false;
         };
@@ -1186,11 +1252,12 @@ export function AmenitiesSection() {
       mm.add("(max-width: 767px)", () => setupHorizontal(false));
 
       return () => {
+        clearHideTimer();
         window.removeEventListener("sujay:about-zoom-state", onAboutZoomState);
         delete document.body.dataset.roomsRevealed;
         aboutComplete = true;
         doneAtEnd = false;
-        syncStageVisibility();
+        syncStageVisibility(false);
         stageOnOrange = false;
         delete document.body.dataset.amenitiesOrange;
         if (document.body.dataset.aboutOrange !== "true") {
@@ -1534,7 +1601,7 @@ export function AmenitiesSection() {
                   className="absolute inset-0"
                   style={{
                     background:
-                      "linear-gradient(0deg, rgba(14,14,14,0.88) 0%, rgba(14,14,14,0.52) 38%, rgba(14,14,14,0.18) 64%, rgba(14,14,14,0.08) 100%)",
+                      "linear-gradient(0deg, rgba(14,14,14,0.82) 0%, rgba(14,14,14,0.34) 40%, rgba(14,14,14,0.12) 100%)",
                   }}
                 />
 
