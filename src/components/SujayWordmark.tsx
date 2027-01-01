@@ -29,7 +29,7 @@ export function SujayWordmark({
   sujayRef,
   taglineRef,
   onlyMain = false,
-  title = "Nayak's Sujay — Experience the Divine Comfort",
+  title = "Nayak's Sujay: Experience the Divine Comfort",
 }: SujayWordmarkProps) {
   return (
     <svg

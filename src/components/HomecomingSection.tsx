@@ -451,7 +451,7 @@ export function HomecomingSection({ onOpenDetailsPrompt }: HomecomingSectionProp
       {/* Fixed full-screen #E3593C curtain — ZERO inline transform / Tailwind translate classes */}
       <section
         ref={curtainRef}
-        aria-label="Nayak's Sujay — The Homecoming"
+        aria-label="Nayak's Sujay: The Homecoming"
         style={{ visibility: "hidden", opacity: 0 }}
         className="pointer-events-none fixed inset-0 z-50 flex w-full flex-col items-center justify-center overflow-hidden bg-[#E3593C] text-[#FFFFFF] will-change-transform"
       >

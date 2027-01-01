@@ -1210,7 +1210,7 @@ export function ReviewsInstagramSection() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/ig-post.png"
-                    alt="Nayak's Sujay Instagram post — cloud bed"
+                    alt="Nayak's Sujay Instagram post: cloud bed"
                     loading="eager"
                     decoding="sync"
                     className="h-full w-full object-cover"

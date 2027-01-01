@@ -77,7 +77,7 @@ export const SITE_CONFIG = {
   },
   isPlaceholderMode: true,
   about: {
-    eyebrow: "01 — ABOUT",
+    eyebrow: "01 / ABOUT",
     kicker: "MURDESHWAR · KARNATAKA COAST",
     manifestoSegments: [
       { text: "A quiet coastal stay shaped by", accent: false },
@@ -87,8 +87,8 @@ export const SITE_CONFIG = {
       { text: "Experience the Divine Comfort.", accent: true },
     ],
     bodyParagraphs: [
-      "Located at Nayak Plaza on Murudeshwar Temple Highway, Nayak's Sujay offers a calm base in Karnataka's coastal temple town—minutes from the shoreline and sacred landmarks.",
-      "[Placeholder paragraph — Share your property's story, founding background, or hosting philosophy to replace this note without inventing facts.]",
+      "Located at Nayak Plaza on Murudeshwar Temple Highway, Nayak's Sujay offers a calm base in Karnataka's coastal temple town, minutes from the shoreline and sacred landmarks.",
+      "[Placeholder paragraph: Share your property's story, founding background, or hosting philosophy to replace this note without inventing facts.]",
     ],
     ctaLabel: "Share Your Details",
     /** Confirmed factual specs */
@@ -445,6 +445,6 @@ export const SITE_CONFIG = {
   },
   hero: {
     badge: "MURDESHWAR · KARNATAKA 581350",
-    note: "Full sea / hotel video hero — scroll to watch Nayak's Sujay dock into the top bar.",
+    note: "Full sea / hotel video hero, scroll to watch Nayak's Sujay dock into the top bar.",
   },
 } as const;

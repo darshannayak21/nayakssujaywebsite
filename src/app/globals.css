@@ -86,6 +86,27 @@ html {
   animation: slow-petal-spin 36s linear infinite;
 }
 
+@keyframes scroll-drip {
+  0% {
+    transform: translate3d(0, -100%, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 220%, 0);
+    opacity: 0;
+  }
+}
+
+.animate-scroll-drip {
+  animation: scroll-drip 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 /* Subtle idle float for completed amenity label blocks while stage is pinned */
 @keyframes amenity-float {
   0%, 100% {
@@ -102,6 +123,7 @@ html {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-petal-slow,
+  .animate-scroll-drip,
   .amenity-idle-float {
     animation: none;
   }

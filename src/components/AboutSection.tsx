@@ -337,7 +337,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
           if (!vis && videoRef.current && !videoRef.current.paused) {
             videoRef.current.pause();
           } else if (vis && !scrollPausedRef.current && !userPausedRef.current && videoRef.current?.paused) {
-            videoRef.current.play().catch(() => {});
+            videoRef.current.play().catch(() => { });
           }
         },
         { threshold: 0.08 }
@@ -517,9 +517,8 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
           type="button"
           onClick={togglePlay}
           aria-label={isPlaying ? "Pause aerial video" : "Play aerial video"}
-          className={`absolute right-3 bottom-3 z-20 flex cursor-pointer items-center justify-center rounded-full border border-[#FFFFFF]/30 bg-[#14110F]/45 text-[#FAF6F1] backdrop-blur-md transition-all hover:scale-105 hover:border-[#E3593C] hover:bg-[#E3593C] ${
-            compact ? "right-2.5 bottom-2.5 h-6 w-6" : "h-8 w-8"
-          }`}
+          className={`absolute right-3 bottom-3 z-20 flex cursor-pointer items-center justify-center rounded-full border border-[#FFFFFF]/30 bg-[#14110F]/45 text-[#FAF6F1] backdrop-blur-md transition-all hover:scale-105 hover:border-[#E3593C] hover:bg-[#E3593C] ${compact ? "right-2.5 bottom-2.5 h-6 w-6" : "h-8 w-8"
+            }`}
         >
           {isPlaying ? (
             <Pause className={compact ? "h-2.5 w-2.5" : "h-3.5 w-3.5"} strokeWidth={2} />
@@ -606,9 +605,8 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
         </span>
         , our{" "}
         <span
-          className={`mx-[0.08em] inline-block align-[-0.07em] font-serif leading-none font-light tracking-[-0.03em] text-[#E3593C] tabular-nums ${
-            compact ? "text-[1.85rem]" : "text-[clamp(2.2rem,2.7vw,2.75rem)]"
-          }`}
+          className={`mx-[0.08em] inline-block align-[-0.07em] font-serif leading-none font-light tracking-[-0.03em] text-[#E3593C] tabular-nums ${compact ? "text-[1.85rem]" : "text-[clamp(2.2rem,2.7vw,2.75rem)]"
+            }`}
         >
           26
         </span>{" "}
@@ -620,7 +618,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
         <span className="font-serif text-[1.22em] leading-none font-normal text-[#14110F] italic">
           families
         </span>
-        , and coastal travellers — a{" "}
+        , and coastal travellers, just a{" "}
         <span className="font-serif text-[1.24em] leading-none font-normal text-[#E3593C] tabular-nums">
           2 min walk
         </span>{" "}
@@ -653,7 +651,7 @@ export function AboutSection({ onOpenDetailsPrompt }: AboutSectionProps) {
         <p className="max-w-[50ch] font-sans text-[13.5px] leading-[1.68] font-light text-[#14110F]/62 lg:text-[14.5px]">
           Whether arriving for a spiritual darshan, a quiet weekend along the{" "}
           <span className="font-medium text-[#14110F]/82">Uttara Kannada</span>{" "}
-          coast, or a group trip — spotless air-conditioned comfort meets warm
+          coast, or a group trip, spotless air-conditioned comfort meets warm
           local hospitality.{" "}
           <span className="font-serif text-[1.2em] font-normal text-[#E3593C] italic">
             Experience the Divine Comfort.

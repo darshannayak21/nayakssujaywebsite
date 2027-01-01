@@ -28,7 +28,7 @@ const roboto = Roboto({
 });
 
 export const metadata: Metadata = {
-  title: "Nayak's Sujay — Experience the Divine Comfort | Murdeshwar",
+  title: "Nayak's Sujay: Experience the Divine Comfort | Murdeshwar",
   description:
     "Nayak's Sujay, Nayak Plaza, Murudeshwar Temple Highway, Murdeshwar, Karnataka 581350. Coastal comfort by the Arabian Sea. Call +91 91647 67677.",
 };

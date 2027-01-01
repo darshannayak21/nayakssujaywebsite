@@ -28,7 +28,7 @@ export function HomecomingWordmark({
       preserveAspectRatio="xMidYMid meet"
       className={className}
       role="img"
-      aria-label="Nayak's Sujay — Experience the Divine Comfort"
+      aria-label="Nayak's Sujay: Experience the Divine Comfort"
     >
       <defs>
         <clipPath id={clipId}>

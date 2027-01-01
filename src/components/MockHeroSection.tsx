@@ -489,7 +489,7 @@ export function MockHeroSection() {
             fill="#FFFFFF"
             xmlns="http://www.w3.org/2000/svg"
             role="img"
-            aria-label="Nayak's Sujay — Experience the Divine Comfort"
+            aria-label="Nayak's Sujay: Experience the Divine Comfort"
             className="pointer-events-none absolute inset-0 z-[15] h-full w-full"
           >
             <path ref={nayaksPathRef} id="hero-nayaks" fillRule="evenodd" d={WORDMARK_NAYAKS_D} />

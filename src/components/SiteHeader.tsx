@@ -36,9 +36,26 @@ const NO_BOUNCE_EASE = [0.22, 1, 0.36, 1] as const;
  * - Light ivory glass (55%) on light sections; smoked black glass with ivory text on dark sections.
  * - Mobile: two pebbles (logo, menu); the menu pebble expands smoothly into a glass panel.
  */
+/** Resolve true non-sticky / non-pinned document bounds for accurate active highlights & nav jumps. */
+function getSectionBounds(id: string) {
+  const el = document.getElementById(id);
+  if (!el) return null;
+  let box: HTMLElement = el;
+  const parent = el.parentElement;
+  if (parent && (parent.classList.contains("pin-spacer") || getComputedStyle(el).position === "sticky")) {
+    box = parent;
+  }
+  const r = box.getBoundingClientRect();
+  const y = window.scrollY;
+  const top = r.top + y;
+  const height = Math.max(0, r.height);
+  return { top, bottom: top + height, height, relTop: r.top, relBottom: r.bottom };
+}
+
 export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const lastScrollYRef = useRef(0);
+  const dirAccumRef = useRef(0);
   const mergedRef = useRef(false);
   const shownRef = useRef(false);
 
@@ -106,37 +123,51 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
         setVisible(nextShown);
       }
 
-      // Merge three pebbles -> one slim capsule when scrolling down past About intro; separate on scroll up
-      if (aboutRect && aboutRect.top < -vh * 0.5) {
-        if (delta > 10 && !mergedRef.current) {
+      // Merge three pebbles -> one slim capsule using accumulated direction so even gentle
+      // Lenis wheel ticks (2 to 6px/frame) flow smoothly inward on scroll down and back out on scroll up.
+      if (delta !== 0) {
+        if ((delta > 0 && dirAccumRef.current < 0) || (delta < 0 && dirAccumRef.current > 0)) {
+          dirAccumRef.current = delta;
+        } else {
+          dirAccumRef.current += delta;
+        }
+      }
+
+      if (aboutRect && aboutRect.top < -vh * 0.25) {
+        if (dirAccumRef.current >= 28 && !mergedRef.current) {
           mergedRef.current = true;
+          dirAccumRef.current = 0;
           setMerged(true);
-        } else if (delta < -8 && mergedRef.current) {
+        } else if (dirAccumRef.current <= -22 && mergedRef.current) {
           mergedRef.current = false;
+          dirAccumRef.current = 0;
           setMerged(false);
         }
       } else if (mergedRef.current) {
         mergedRef.current = false;
+        dirAccumRef.current = 0;
         setMerged(false);
       }
 
-      // Detect active section for sliding glass highlight + light/smoked-black theme
+      // Detect active section bottom-to-top using true non-sticky/non-pinned bounds so
+      // overlapping -mt-[100svh] transitions (e.g. Amenities -> A/C Double Bed) flip instantly!
       const probeY = Math.min(vh * 0.28, 180);
+      const isOver = (id: string) => {
+        const b = getSectionBounds(id);
+        return Boolean(b && b.relTop <= probeY && b.relBottom >= probeY);
+      };
+
       let nextActive: NavId = "about";
-      const aboutWinEl = document.getElementById("about-window");
-      const aboutWinR = aboutWinEl?.getBoundingClientRect();
-      if (aboutWinR && aboutWinR.top <= probeY && aboutWinR.bottom >= probeY) {
+      if (isOver("reviews")) {
+        nextActive = "reviews";
+      } else if (isOver("attractions")) {
+        nextActive = "attractions";
+      } else if (document.body.dataset.roomsRevealed === "true" || isOver("rooms")) {
+        nextActive = "rooms";
+      } else if (isOver("amenities")) {
+        nextActive = "amenities";
+      } else if (isOver("about-window") || isOver("about")) {
         nextActive = "about";
-      } else {
-        for (const link of NAV_LINKS) {
-          const el = document.getElementById(link.id);
-          if (!el) continue;
-          const r = el.getBoundingClientRect();
-          if (r.top <= probeY && r.bottom >= probeY) {
-            nextActive = link.id;
-            break;
-          }
-        }
       }
       setActiveId((prev) => (prev === nextActive ? prev : nextActive));
 
@@ -156,6 +187,57 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
 
   const handleNavClick = (id: NavId) => {
     setMobileMenuOpen(false);
+    const vh = window.innerHeight || 900;
+    const isMob = window.innerWidth < 768;
+
+    if (prefersReducedMotion) {
+      scrollTo(`#${id === "about" ? "about-window" : id}`, { offset: 0 });
+      return;
+    }
+
+    // Jump straight into each section's already-revealed frame (never blank/mid-entrance!)
+    if (id === "about") {
+      const b = getSectionBounds("about-window");
+      if (b) {
+        scrollTo(Math.round(b.top + 4), { duration: 1.0 });
+        return;
+      }
+    } else if (id === "amenities") {
+      const b = getSectionBounds("amenities");
+      if (b) {
+        const span = Math.max(vh, b.height - vh);
+        // p = 0.038: "Amenities" + subtitle 100% opaque + ~80% of the white underline drawn!
+        scrollTo(Math.round(b.top + span * 0.038), { duration: 1.1 });
+        return;
+      }
+    } else if (id === "rooms") {
+      const b = getSectionBounds("rooms");
+      if (b) {
+        scrollTo(Math.round(b.top + 4), { duration: 1.1 });
+        return;
+      }
+    } else if (id === "attractions") {
+      const att = getSectionBounds("attractions");
+      const rev = getSectionBounds("reviews");
+      if (att && rev) {
+        const totalSpan = Math.max(vh, rev.bottom - att.top - vh);
+        // Desktop: tp = 0.055 lands with curved 3D cards fully risen; mobile: right at start
+        const target = isMob ? att.top + 4 : att.top + totalSpan * 0.055;
+        scrollTo(Math.round(target), { duration: 1.1 });
+        return;
+      }
+    } else if (id === "reviews") {
+      const att = getSectionBounds("attractions");
+      const rev = getSectionBounds("reviews");
+      if (att && rev) {
+        const totalSpan = Math.max(vh, rev.bottom - att.top - vh);
+        // Desktop: r(0.225) ≈ 0.464; mobile: 0.225 -> iPhone & Google Reviews 100% risen!
+        const tp = isMob ? 0.225 : 0.36 + ((0.225 - 0.075) / 0.925) * 0.64;
+        scrollTo(Math.round(att.top + totalSpan * tp), { duration: 1.2 });
+        return;
+      }
+    }
+
     scrollTo(`#${id}`, { offset: 0 });
   };
 
@@ -193,7 +275,7 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
             layout="position"
             type="button"
             onClick={() => scrollTo(0)}
-            aria-label="Nayak's Sujay — Back to top"
+            aria-label="Nayak's Sujay: Back to top"
             transition={prefersReducedMotion ? { duration: 0 } : SMOOTH_SPRING}
             className={`pointer-events-auto relative z-10 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-[width,height,background-color,border-color,box-shadow,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-[#E3593C] ${
               merged
@@ -313,7 +395,7 @@ export function SiteHeader({ onOpenDetailsPrompt }: SiteHeaderProps) {
             setMobileMenuOpen(false);
             scrollTo(0);
           }}
-          aria-label="Nayak's Sujay — Back to top"
+          aria-label="Nayak's Sujay: Back to top"
           className={`glass-pebble pointer-events-auto flex h-[52px] w-[52px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-[background-color,border-color,color,box-shadow] duration-300 ${
             isDark ? "text-[#FAF6F1]/82" : "text-[#14110F]/78"
           }`}

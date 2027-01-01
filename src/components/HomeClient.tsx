@@ -12,6 +12,7 @@ import { RoomsSection } from "./RoomsSection";
 import { ReviewsInstagramSection } from "./ReviewsInstagramSection";
 import { HomecomingSection } from "./HomecomingSection";
 import { AmbientMusic } from "./AmbientMusic";
+import { ScrollHint } from "./ScrollHint";
 import { SujayFlower } from "./SujayFlower";
 import { MagneticButton } from "./MagneticButton";
 import { useSmoothScroll } from "./SmoothScrollProvider";
@@ -58,6 +59,7 @@ export function HomeClient() {
       <RoomsSection onSelectRoom={(room) => openModal(room)} />
       <ReviewsInstagramSection />
       <HomecomingSection onOpenDetailsPrompt={() => openModal()} />
+      <ScrollHint />
       <AmbientMusic />
 
       {/* Clean quick-enquiry modal */}
