@@ -181,6 +181,12 @@ export function ReviewsInstagramSection() {
     return () => mq.removeEventListener("change", update);
   }, []);
 
+  // Recompute downstream ScrollTriggers whenever mobile/desktop track height switches (1240svh vs 1720svh)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => ScrollTrigger.refresh());
+    return () => cancelAnimationFrame(id);
+  }, [isMobile]);
+
   // Lock 402x874 canvas cleanly to screen cutout width (zero reflow)
   useEffect(() => {
     const screenEl = screenLayerRef.current;
@@ -236,7 +242,10 @@ export function ReviewsInstagramSection() {
       if (!isMobile) {
         attractionsScrollRef.current?.(0, 0);
       }
-      if (attractionsWrapRef.current) attractionsWrapRef.current.style.visibility = "visible";
+      if (attractionsWrapRef.current) {
+        attractionsWrapRef.current.style.visibility = "visible";
+        attractionsWrapRef.current.style.opacity = "1";
+      }
       if (phoneWrapperRef.current) {
         phoneWrapperRef.current.style.visibility = "hidden";
         phoneWrapperRef.current.style.pointerEvents = "none";
@@ -345,8 +354,8 @@ export function ReviewsInstagramSection() {
         }
 
         // Pure progress-derived split (immune to ScrollTrigger.refresh / invalidateOnRefresh!)
-        const splitStart = r(0.075);
-        const splitDur = rd(0.115);
+        const splitStart = isMobile ? 0.068 : r(0.075);
+        const splitDur = isMobile ? 0.09 : rd(0.115);
         const rawSplit = Math.max(0, Math.min(1, (tp - splitStart) / splitDur));
         const easedSplit = rawSplit <= 0 ? 0 : rawSplit >= 1 ? 1 : splitEase(rawSplit);
         if (Math.abs(easedSplit - lastSplitSent) > 0.0005 || easedSplit === 0 || easedSplit === 1) {
@@ -354,9 +363,19 @@ export function ReviewsInstagramSection() {
           attractionsSplitRef.current?.(easedSplit);
         }
 
-        // Strict deterministic visibility & hit-target isolation so layers never tangle on reverse scroll
+        // Strict deterministic visibility & hit-target isolation so previous page never peeks behind the iPhone on mobile
         if (attractionsWrapRef.current) {
-          attractionsWrapRef.current.style.visibility = tp > r(0.2) ? "hidden" : "visible";
+          if (isMobile) {
+            const mobFade = Math.max(0, Math.min(1, (tp - 0.068) / 0.062));
+            const mobAlpha = 1 - splitEase(mobFade);
+            attractionsWrapRef.current.style.opacity = mobAlpha.toFixed(3);
+            attractionsWrapRef.current.style.visibility = mobAlpha <= 0.005 ? "hidden" : "visible";
+            attractionsWrapRef.current.style.pointerEvents = mobFade > 0.02 ? "none" : "auto";
+          } else {
+            attractionsWrapRef.current.style.opacity = "1";
+            attractionsWrapRef.current.style.visibility = tp > r(0.2) ? "hidden" : "visible";
+            attractionsWrapRef.current.style.pointerEvents = tp > r(0.08) ? "none" : "auto";
+          }
         }
         if (phoneWrapperRef.current) {
           const phoneVisible = tp >= r(0.088);
@@ -364,15 +383,29 @@ export function ReviewsInstagramSection() {
           phoneWrapperRef.current.style.pointerEvents = phoneVisible ? "auto" : "none";
         }
         if (revSidesWrapRef.current) {
-          revSidesWrapRef.current.style.visibility =
-            tp >= r(0.185) && tp <= r(0.555) ? "visible" : "hidden";
+          const sidesStart = isMobile ? 0.165 : r(0.185);
+          const sidesEnd = isMobile ? 0.535 : r(0.555);
+          const sidesVisible = tp >= sidesStart && tp <= sidesEnd;
+          revSidesWrapRef.current.style.visibility = sidesVisible ? "visible" : "hidden";
+          if (isMobile) {
+            // Deterministic mobile fade-in & clean exit before white background rises (zero flicker / glitch!)
+            const mIn = splitEase(Math.max(0, Math.min(1, (tp - 0.175) / 0.048)));
+            const mOut = splitEase(Math.max(0, Math.min(1, (tp - 0.485) / 0.048)));
+            const mAlpha = mIn * (1 - mOut);
+            revSidesWrapRef.current.style.opacity = mAlpha.toFixed(3);
+            if (revMobileHeadRef.current) {
+              const liftY = (1 - mIn) * 10 - mOut * 10;
+              revMobileHeadRef.current.style.opacity = "1";
+              revMobileHeadRef.current.style.transform = `translate3d(0, ${liftY.toFixed(1)}px, 0)`;
+            }
+          }
         }
         if (instaTextRef.current) {
           instaTextRef.current.style.visibility = tp >= r(0.725) ? "visible" : "hidden";
         }
 
-        // Keep track & stage backdrop synced with whiteBgRef so mobile NEVER shows a thick black bottom bar on Instagram
-        const isWhiteStage = tp >= r(0.58);
+        // Flip track & stage backdrop strictly AFTER whiteBgRef has finished reaching opacity: 1 (zero flash!)
+        const isWhiteStage = tp >= r(0.605);
         if (trackRef.current) {
           trackRef.current.style.backgroundColor = isWhiteStage ? "#FFFFFF" : "#0E0E0E";
         }
@@ -431,12 +464,14 @@ export function ReviewsInstagramSection() {
         },
         r(0.11)
       );
-      tl.fromTo(
-        revSidesWrapRef.current,
-        { opacity: 0 },
-        { opacity: 1, duration: rd(0.025), ease: "power2.out", immediateRender: true },
-        r(0.195)
-      );
+      if (!isMobile) {
+        tl.fromTo(
+          revSidesWrapRef.current,
+          { opacity: 0 },
+          { opacity: 1, duration: rd(0.025), ease: "power2.out", immediateRender: true },
+          r(0.195)
+        );
+      }
 
       // =========================================================
       // BEAT 1: Scroll REAL reviews-strip.png from pixel 0 to very last review
@@ -463,21 +498,15 @@ export function ReviewsInstagramSection() {
           r(0.215 + i * 0.016)
         );
       });
-      if (revRightHeadingRef.current) {
-        tl.fromTo(
-          revRightHeadingRef.current,
-          { xPercent: 18, opacity: 0 },
-          { xPercent: 0, opacity: 1, duration: rd(0.055), ease: "power2.out", immediateRender: true },
-          r(0.22)
-        );
-      }
-      if (revMobileHeadRef.current) {
-        tl.fromTo(
-          revMobileHeadRef.current,
-          { opacity: 0, y: 12 },
-          { opacity: 1, y: 0, duration: rd(0.05), ease: "power2.out", immediateRender: true },
-          r(0.215)
-        );
+      if (!isMobile) {
+        if (revRightHeadingRef.current) {
+          tl.fromTo(
+            revRightHeadingRef.current,
+            { xPercent: 18, opacity: 0 },
+            { xPercent: 0, opacity: 1, duration: rd(0.055), ease: "power2.out", immediateRender: true },
+            r(0.22)
+          );
+        }
       }
 
       revStarRefs.current.forEach((el, i) => {
@@ -515,10 +544,12 @@ export function ReviewsInstagramSection() {
         r(0.215)
       );
 
-      // Clean outward exit BEFORE the phone moves left
-      tl.to(revLeftRef.current, { x: -48, opacity: 0, duration: rd(0.04), ease: "power2.in" }, r(0.5));
-      tl.to(revRightRef.current, { x: 48, opacity: 0, duration: rd(0.04), ease: "power2.in" }, r(0.5));
-      tl.to(revSidesWrapRef.current, { opacity: 0, duration: rd(0.035), ease: "power2.in" }, r(0.508));
+      // Clean outward exit BEFORE the phone moves left (desktop; mobile exits deterministically in syncLayersFromProgress)
+      if (!isMobile) {
+        tl.to(revLeftRef.current, { x: -48, opacity: 0, duration: rd(0.04), ease: "power2.in" }, r(0.5));
+        tl.to(revRightRef.current, { x: 48, opacity: 0, duration: rd(0.04), ease: "power2.in" }, r(0.5));
+        tl.to(revSidesWrapRef.current, { opacity: 0, duration: rd(0.035), ease: "power2.in" }, r(0.508));
+      }
 
       // Pause briefly on the last review before closing!
 
@@ -691,6 +722,9 @@ export function ReviewsInstagramSection() {
         { scale: 1, opacity: 0, duration: rd(0.02), ease: "power2.out" },
         r(0.98)
       );
+
+      // Sync initial frame cleanly so mobile never flashes Attractions or title before first scroll tick
+      syncLayersFromProgress(tl.progress());
     },
     { scope: trackRef, dependencies: [prefersReducedMotion, isMobile] }
   );
@@ -872,7 +906,7 @@ export function ReviewsInstagramSection() {
           {/* MOBILE ONLY: restrained heading & rating neatly above the phone */}
           <div
             ref={revMobileHeadRef}
-            className="absolute inset-x-5 top-[82px] flex flex-col items-center text-center will-change-transform lg:hidden"
+            className="absolute inset-x-5 top-[82px] flex flex-col items-center text-center lg:hidden"
           >
             <p className="font-serif text-[25px] font-light leading-tight text-[#FFFFFF]">
               Never fails <span className="italic text-[#E3593C]">to delight.</span>
