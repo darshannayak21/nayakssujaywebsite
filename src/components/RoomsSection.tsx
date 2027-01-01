@@ -60,6 +60,7 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
 
   const [activeRoomIdx, setActiveRoomIdx] = useState(0);
   const [roomInView, setRoomInView] = useState(false);
+  const [roomsRevealed, setRoomsRevealed] = useState(false);
   const [slideState, setSlideState] = useState<{ idx: number; dir: number }[]>(() =>
     SITE_CONFIG.rooms.map(() => ({ idx: 0, dir: 1 }))
   );
@@ -97,6 +98,34 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
 
   const activeSlideIdx = slideState[activeRoomIdx]?.idx ?? 0;
 
+  // Wait until the iPad zoom finishes revealing Rooms before starting Room 01's auto-slide timer,
+  // and always reset A/C Double Bed back to photo 1 when crossing the iPad threshold.
+  useEffect(() => {
+    const syncInitial = () => {
+      if (prefersReducedMotion || document.body.dataset.roomsRevealed === "true") {
+        setRoomsRevealed(true);
+      }
+    };
+    const raf = requestAnimationFrame(syncInitial);
+
+    const onRevealed = (e: Event) => {
+      const next = Boolean((e as CustomEvent<{ revealed?: boolean }>).detail?.revealed);
+      setRoomsRevealed(next);
+      // Always start cleanly on photo 1 of A/C Double Bed when entering from the iPad
+      setSlideState((prev) =>
+        prev[0]?.idx === 0 && prev[0]?.dir === 1
+          ? prev
+          : prev.map((s, i) => (i === 0 ? { idx: 0, dir: 1 } : s))
+      );
+    };
+
+    window.addEventListener("sujay:rooms-revealed", onRevealed);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("sujay:rooms-revealed", onRevealed);
+    };
+  }, [prefersReducedMotion]);
+
   // Pause auto-slide when Rooms is scrolled off-screen
   useEffect(() => {
     const track = trackRef.current;
@@ -109,9 +138,11 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
     return () => io.disconnect();
   }, []);
 
-  // Auto-slide the active room's multiple photos smoothly (resets full timer after manual nav)
+  // Auto-slide the active room's multiple photos smoothly (only AFTER iPad reveal completes!)
   useEffect(() => {
-    if (prefersReducedMotion || !roomInView || galleryRoom || sliderPaused) return;
+    if (prefersReducedMotion || !roomInView || !roomsRevealed || galleryRoom || sliderPaused) {
+      return;
+    }
     const activeTotal = rooms[activeRoomIdx]?.gallery.length ?? 0;
     if (activeTotal <= 1) return;
 
@@ -130,6 +161,7 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
     activeRoomIdx,
     activeSlideIdx,
     roomInView,
+    roomsRevealed,
     galleryRoom,
     sliderPaused,
     prefersReducedMotion,
@@ -235,6 +267,8 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
 
       updateThumbs(0);
 
+      const isDesktopSnap = window.matchMedia("(min-width: 1024px) and (pointer: fine)").matches;
+      let forcedVisible = false;
       const tl = gsap.timeline({
         scrollTrigger: {
           trigger: track,
@@ -242,13 +276,39 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
           end: "bottom bottom",
           scrub: 0.7,
           invalidateOnRefresh: true,
-          snap: {
-            snapTo: Array.from({ length: count }, (_, idx) => idx / segments),
-            duration: { min: 0.28, max: 0.52 },
-            delay: 0.08,
-            ease: "power2.out",
+          // Desktop mouse wheel gets gentle room snapping; mobile touch scrolls freely without yanking back up!
+          ...(isDesktopSnap
+            ? {
+                snap: {
+                  snapTo: Array.from({ length: count }, (_, idx) => idx / segments),
+                  duration: { min: 0.28, max: 0.52 },
+                  delay: 0.08,
+                  ease: "power2.out",
+                },
+              }
+            : {}),
+          onEnter: () => {
+            if (!forcedVisible) {
+              forcedVisible = true;
+              setRoomsRevealed(true);
+            }
           },
-          onUpdate: (self) => updateThumbs(self.progress),
+          onEnterBack: () => {
+            if (!forcedVisible) {
+              forcedVisible = true;
+              setRoomsRevealed(true);
+            }
+          },
+          onLeaveBack: () => {
+            forcedVisible = false;
+          },
+          onUpdate: (self) => {
+            if (self.progress > 0.005 && !forcedVisible) {
+              forcedVisible = true;
+              setRoomsRevealed(true);
+            }
+            updateThumbs(self.progress);
+          },
         },
       });
       stRef.current = tl.scrollTrigger ?? null;
@@ -420,14 +480,16 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
   return (
     <>
       {/* Native sticky track with dynamic viewport height (h-[100dvh]):
-          prevents GSAP pin from freezing a short mobile svh height that leaves white bars when the URL bar collapses */}
+          -mt-[100lvh] matches Amenities' 100lvh stage; stays hidden until Amenities finishes zooming
+          so Rooms never peeks out beneath iOS Safari's collapsing URL bar! */}
       <div
         id="rooms"
         ref={trackRef}
         style={{ height: `${rooms.length * 100}svh` }}
-        className="relative z-[35] -mt-[100svh] w-full bg-[#14110F]"
+        className="relative z-[35] -mt-[100lvh] w-full bg-[#14110F]"
       >
         <section
+          style={{ visibility: roomsRevealed ? "visible" : "hidden" }}
           className="sticky top-0 h-[100dvh] w-full overflow-hidden bg-[#14110F] text-[#FFFFFF]"
           aria-label="Rooms at Nayak's Sujay"
         >
@@ -444,6 +506,7 @@ export function RoomsSection({ onSelectRoom }: RoomsSectionProps) {
             hasMultiple &&
             i === activeRoomIdx &&
             roomInView &&
+            roomsRevealed &&
             !galleryRoom &&
             !sliderPaused &&
             !prefersReducedMotion;

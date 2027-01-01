@@ -467,7 +467,8 @@ function buildSectionGeometry(
   const ipadCenterX = prevX + (isDesktop ? Math.max(420, vw * 0.44) : Math.max(260, vw * 0.62)) + ipadOuterW / 2;
   // Tuck white line slightly behind the outer #aaabac aluminum edge (18.58/520 desk, 15.15/400 portrait)
   const ipadLeftEdgeX = ipadCenterX - ipadOuterW * (isDesktop ? 0.464 : 0.456);
-  const ipadCenterY = vh * (isDesktop ? 0.56 : 0.55);
+  // Keep mobile iPad slightly higher so it sits comfortably above iOS Safari's bottom URL bar
+  const ipadCenterY = vh * (isDesktop ? 0.56 : 0.49);
 
   const leadDx = ipadLeftEdgeX - prevX;
   const trailD =
@@ -698,21 +699,31 @@ export function AmenitiesSection() {
         }
       };
 
-      // Keep Amenities pulled up by exact viewport height so top:0 matches About's unpin pixel
-      const syncOverlapMargin = () => {
-        root.style.marginTop = `-${window.innerHeight}px`;
-      };
-      syncOverlapMargin();
-      window.addEventListener("resize", syncOverlapMargin);
+      // Keep Amenities pulled up by CSS -mt-[100svh] (stable across mobile URL-bar height shifts —
+      // never overwrite marginTop with window.innerHeight on resize, which jumps mobile scroll).
 
       // Hide Amenities until About's pinned "26" zoom completes AND hide after iPad finishes zooming into Rooms
       let aboutComplete = false;
       let doneAtEnd = false;
+      let lastDispatchedRevealed: boolean | null = null;
       const syncStageVisibility = () => {
         const revealed = aboutComplete && !doneAtEnd;
         stage.style.visibility = revealed ? "visible" : "hidden";
         stage.style.opacity = revealed ? "1" : "0";
         stage.style.pointerEvents = revealed ? "auto" : "none";
+
+        // Notify RoomsSection so Room 01 always starts cleanly on photo 1 after entering through the iPad
+        if (lastDispatchedRevealed !== doneAtEnd) {
+          lastDispatchedRevealed = doneAtEnd;
+          if (doneAtEnd) {
+            document.body.dataset.roomsRevealed = "true";
+          } else {
+            delete document.body.dataset.roomsRevealed;
+          }
+          window.dispatchEvent(
+            new CustomEvent("sujay:rooms-revealed", { detail: { revealed: doneAtEnd } })
+          );
+        }
       };
       syncStageVisibility();
 
@@ -774,12 +785,13 @@ export function AmenitiesSection() {
             titleWrapRef.current.style.top = `${Math.round(geo.titleY - titleH - titleGap)}px`;
           }
 
-          // Compute zoom cover scale strictly for the INNER screen (realistic bezel stays untouched!)
+          // Compute zoom cover scale using the tallest possible mobile viewport height (100lvh / collapsed URL bar)
+          const coverVh = Math.max(vh, window.innerHeight, window.visualViewport?.height ?? 0);
           ipadCoverScale =
             Math.max(
               vw / Math.max(80, geo.ipadScreenW - 22),
-              vh / Math.max(80, geo.ipadScreenH - 22)
-            ) * 1.03;
+              coverVh / Math.max(80, geo.ipadScreenH - 22)
+            ) * 1.05;
 
           // Render the iPad at FULL zoomed pixel resolution and scale DOWN at rest (restScale -> 1.0)
           // so Chrome & iOS Safari never stretch a small cached bitmap — 100% razor-sharp!
@@ -1174,9 +1186,8 @@ export function AmenitiesSection() {
       mm.add("(max-width: 767px)", () => setupHorizontal(false));
 
       return () => {
-        window.removeEventListener("resize", syncOverlapMargin);
         window.removeEventListener("sujay:about-zoom-state", onAboutZoomState);
-        root.style.marginTop = "";
+        delete document.body.dataset.roomsRevealed;
         aboutComplete = true;
         doneAtEnd = false;
         syncStageVisibility();
@@ -1261,13 +1272,13 @@ export function AmenitiesSection() {
 
   return (
     <div ref={rootRef} className="pointer-events-none relative z-[36] -mt-[100svh] w-full">
-      {/* Pinned terracotta horizontal stage (100svh for iPhone Safari stability!) */}
+      {/* Pinned terracotta horizontal stage (100lvh fills behind iOS Safari's dynamic bar with zero bottom gap!) */}
       <section
         id="amenities"
         ref={stageRef}
         aria-labelledby="amenities-heading"
         style={{ visibility: "hidden", opacity: 0, pointerEvents: "none", perspective: "1200px" }}
-        className="relative z-[36] h-[100svh] w-full overflow-hidden bg-[#E3593C] text-[#FFFFFF]"
+        className="relative z-[36] h-[100lvh] w-full overflow-hidden bg-[#E3593C] text-[#FFFFFF]"
       >
         {/* Subtle left-third dimming veil so older completed shapes & labels uniformly recede to ~70% */}
         <div
